@@ -88,16 +88,16 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                         _ProfileCard(card: c),
                         const SizedBox(height: 12),
                         if (c.commonInterests.isNotEmpty) _InterestGrid(interests: c.commonInterests.take(4).toList()),
-                        const SizedBox(height: 18),
+                        const SizedBox(height: VibinSpace.l),
                         if (c.commonInterests.isNotEmpty)
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs),
                             child: Clipping(
                               seed: 5,
                               rotation: 1.5,
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Container(
-                                  padding: const EdgeInsets.only(bottom: 5),
+                                  padding: const EdgeInsets.only(bottom: VibinSpace.xxs),
                                   decoration: const BoxDecoration(
                                       border: Border(bottom: BorderSide(color: VibinPalette.newsInk, width: 2))),
                                   child: Text('С ЧЕГО НАЧАТЬ', style: VibinType.stamp(11, color: VibinPalette.newsInk)),
@@ -108,7 +108,7 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                               ]),
                             ),
                           ),
-                        const SizedBox(height: 22),
+                        const SizedBox(height: VibinSpace.xl),
                         InviteActions(card: c, onChanged: _load),
                       ],
                     ),
@@ -139,12 +139,12 @@ class _Unavailable extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(notFound ? 'Человек уже недоступен' : (error?.userMessage ?? 'Что-то пошло не так'),
-              textAlign: TextAlign.center, style: VibinType.display(20, color: context.vc.text)),
+              textAlign: TextAlign.center, style: VibinType.display(VibinScale.h4, color: context.vc.text)),
           const SizedBox(height: 8),
           if (notFound)
             Text('Он поставил радар на паузу или ушёл из радиуса.',
                 textAlign: TextAlign.center, style: VibinType.ui(14, color: context.vc.muted)),
-          const SizedBox(height: 18),
+          const SizedBox(height: VibinSpace.l),
           VibinButton(notFound ? 'К радару' : 'Повторить',
               expand: false,
               kind: VibinButtonKind.outline,
@@ -173,8 +173,8 @@ class RansomHeadline extends StatelessWidget {
             child: ClipPath(
             clipper: TornClipper(seed: seed, jag: 5),
             child: bg == VibinPalette.newsprint
-                ? Newsprint(padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: Text(t, style: st))
-                : Container(color: bg, padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: Text(t, style: st)),
+                ? Newsprint(padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xxs, VibinSpace.s, VibinSpace.xs), child: Text(t, style: st))
+                : Container(color: bg, padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xxs, VibinSpace.s, VibinSpace.xs), child: Text(t, style: st)),
           ),
             ),
           ),
@@ -187,7 +187,7 @@ class RansomHeadline extends StatelessWidget {
         scrap('ЭЙ,', VibinPalette.butter, VibinType.display(32, color: ink), -5, 11, 0),
         scrap('рядом', VibinPalette.newsprint, VibinType.news(32, italic: true, color: ink), 3, 12, 1),
         scrap('СВОЙ', const Color(0xFFF6F5F1), VibinType.stamp(26, color: ink), -2, 13, 2),
-        scrap('ЧЕЛОВЕК!', VibinPalette.coral, VibinType.display(30, color: ink), 2, 14, 3),
+        scrap('ЧЕЛОВЕК!', VibinPalette.coral, VibinType.display(VibinScale.h3, color: ink), 2, 14, 3),
       ],
     );
   }
@@ -208,7 +208,7 @@ class _ProfileCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           DepthLayer(depth: 1, child: VibinAvatar(id: c.userId, name: c.displayName, url: c.avatarUrl, size: 68, ring: vc.onPastel)),
-          const SizedBox(width: 14),
+          const SizedBox(width: VibinSpace.m),
           Expanded(
             child: DepthLayer(
               depth: 0.5,
@@ -216,7 +216,7 @@ class _ProfileCard extends StatelessWidget {
                 Text(c.displayName,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: VibinType.display(21, color: vc.onPastel, weight: FontWeight.w700)),
+                    style: VibinType.display(VibinScale.h4, color: vc.onPastel, weight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Row(children: [
                   Icon(Icons.place_outlined, size: 16, color: vc.onPastel),
@@ -229,7 +229,7 @@ class _ProfileCard extends StatelessWidget {
                   ),
                 ]),
                 if (c.bio.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: VibinSpace.xs),
                   Text(c.bio, maxLines: 3, overflow: TextOverflow.ellipsis, style: VibinType.ui(13, color: vc.onPastel)),
                 ],
               ]),
@@ -244,16 +244,16 @@ class _ProfileCard extends StatelessWidget {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount}',
-                      style: VibinType.display(30, color: vc.onPastel)),
+                      style: VibinType.display(VibinScale.h3, color: vc.onPastel)),
                 ),
               ),
               Text(c.matchScore != null ? 'совпадение' : 'общих', style: VibinType.ui(11, color: vc.onPastel, weight: FontWeight.w800)),
-              const SizedBox(height: 6),
+              const SizedBox(height: VibinSpace.xs),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(4)),
+                padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: VibinSpace.xxs),
+                decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(VibinRadius.sticker)),
                 child: Text(rarityTitle(c.rarity).toUpperCase(),
-                    style: VibinType.stamp(8, color: c.rarity == Rarity.common ? VibinColors.dark.text : vc.onPastel)),
+                    style: VibinType.stamp(9, color: c.rarity == Rarity.common ? VibinColors.dark.text : vc.onPastel)),
               ),
             ]),
           ),
@@ -283,17 +283,17 @@ class _InterestGrid extends StatelessWidget {
             maxTilt: 9,
             child: Container(
               color: categoryColor(i.category),
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m, vertical: VibinSpace.s),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                 Text(categoryTitle(i.category).toUpperCase(),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: VibinType.label(vc.onPastel).copyWith(fontSize: 10)),
+                    style: VibinType.label(vc.onPastel).copyWith(fontSize: VibinScale.micro)),
                 const SizedBox(height: 4),
                 DepthLayer(
                   depth: 1,
                   child: Text(i.name,
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(15, color: vc.onPastel, weight: FontWeight.w700)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h6, color: vc.onPastel, weight: FontWeight.w700)),
                 ),
               ]),
             ),
@@ -449,7 +449,7 @@ class _InviteActionsState extends ConsumerState<InviteActions> {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text('Ждём ответа$t', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(16, color: vc.text, weight: FontWeight.w800)),
         ));
-        children.add(const SizedBox(height: 10));
+        children.add(const SizedBox(height: VibinSpace.s));
         children.add(VibinButton('Отменить приглашение',
             kind: VibinButtonKind.outline,
             loading: _busy,
@@ -462,7 +462,7 @@ class _InviteActionsState extends ConsumerState<InviteActions> {
       case InvitationState.incomingPending:
         children.add(Text('${c.displayName} зовёт пообщаться',
             textAlign: TextAlign.center, style: VibinType.hand(24, color: vc.signalText)));
-        children.add(const SizedBox(height: 10));
+        children.add(const SizedBox(height: VibinSpace.s));
         children.add(Row(children: [
           Expanded(
             child: VibinButton('Отклонить',
@@ -474,7 +474,7 @@ class _InviteActionsState extends ConsumerState<InviteActions> {
                           widget.onChanged();
                         })),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: VibinSpace.s),
           Expanded(
             child: VibinButton('Принять',
                 loading: _busy,
@@ -500,7 +500,7 @@ class _InviteActionsState extends ConsumerState<InviteActions> {
     }
     if (_note != null) {
       children.add(Padding(
-        padding: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.only(top: VibinSpace.s),
         child: Text(_note!, textAlign: TextAlign.center, style: VibinType.ui(13, color: vc.text, weight: FontWeight.w700)),
       ));
     }

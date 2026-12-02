@@ -17,6 +17,10 @@ import 'person_screen.dart';
 
 /// Легендарный мэтч: загадочный бумажный шар → вспышка → коллекционная карточка
 /// в акриловом боксе под прожектором. Физика плавная; мерцание лампы — ступенчатое.
+///
+/// Производительность: тяжёлые слои (карточка, бокс, прожектор, текстуры) строятся
+/// один раз и лежат в RepaintBoundary; анимируются только дешёвые свойства
+/// (Transform / FadeTransition). После раскрытия крутится лишь медленное «парение».
 class LegendaryScreen extends ConsumerStatefulWidget {
   final String userId;
   const LegendaryScreen({super.key, required this.userId});
@@ -25,22 +29,49 @@ class LegendaryScreen extends ConsumerStatefulWidget {
   ConsumerState<LegendaryScreen> createState() => _LegendaryScreenState();
 }
 
+const _flashAt = 0.6; // ~2.0 с
+
+/// Лампа: выключена до вспышки, затем «зажигается с запинками» (ступенчато), потом горит.
+double _lampOpacity(double s) {
+  if (s < _flashAt) return 0;
+  final k = (s - _flashAt) / 0.15;
+  if (k >= 1) return 1;
+  const steps = [0.0, 0.7, 0.1, 0.9, 0.4, 1.0];
+  return steps[(k * steps.length).floor().clamp(0, steps.length - 1)];
+}
+
+/// Вспышка: нарастает 0.52→0.6, гаснет к 0.72.
+double _flashCurve(double s) =>
+    s < 0.52 ? 0.0 : (s < 0.6 ? (s - 0.52) / 0.08 : (1 - (s - 0.6) / 0.12).clamp(0.0, 1.0));
+
+/// Animatable из чистой функции — чтобы гнать FadeTransition прямо от контроллера.
+class _Fn extends Animatable<double> {
+  final double Function(double) f;
+  const _Fn(this.f);
+
+  @override
+  double transform(double t) => f(t);
+}
+
 class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerProviderStateMixin {
   DiscoveryCard? _card;
   ApiError? _error;
 
   // Сценарий появления: 0..1 за 3.3 с.
   late final AnimationController _seq = AnimationController(vsync: this, duration: const Duration(milliseconds: 3300));
-  // Постоянные плавные циклы: блики, пыль, тряска.
-  late final AnimationController _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+  // Цикл раскрытия (тряска шара, блики фольги). Останавливается, когда карточка встала.
+  late final AnimationController _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  // Медленное «парение» карточки и пылинки — единственное, что живёт после раскрытия.
+  late final AnimationController _idle = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  // Ступенчатое мерцание лампы: 1 ↔ 0.82, без setState.
+  late final AnimationController _dip = AnimationController(vsync: this, value: 1);
+  late final Animation<double> _lampOn = _seq.drive(const _Fn(_lampOpacity));
   // Появление кнопок внизу (FadeTransition вместо Opacity в AnimatedBuilder).
   late final Animation<double> _actionsFade =
       CurvedAnimation(parent: _seq, curve: const Interval(0.85, 1, curve: Curves.easeOut));
   bool _hapticDone = false;
-  bool _lampDip = false; // редкое мерцание лампы (ступенчатое)
+  bool _reduce = false;
   Timer? _flicker;
-
-  static const _flashAt = 0.6; // ~2.0 с
 
   @override
   void initState() {
@@ -51,10 +82,15 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
         HapticFeedback.heavyImpact();
       }
     });
+    _seq.addStatusListener((s) {
+      if (s == AnimationStatus.completed) _settle();
+    });
     _flicker = Timer.periodic(const Duration(milliseconds: 2300), (_) {
-      if (!mounted || math.Random().nextDouble() > 0.35) return;
-      setState(() => _lampDip = true);
-      Future.delayed(const Duration(milliseconds: 83), () => mounted ? setState(() => _lampDip = false) : null);
+      if (!mounted || _reduce || math.Random().nextDouble() > 0.35) return;
+      _dip.value = 0.82;
+      Future.delayed(const Duration(milliseconds: 83), () {
+        if (mounted) _dip.value = 1;
+      });
     });
     _load();
   }
@@ -75,18 +111,36 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
 
   void _play() {
     _hapticDone = false;
-    if (MediaQuery.of(context).disableAnimations) {
+    _reduce = MediaQuery.of(context).disableAnimations;
+    if (_reduce) {
+      _loop.stop();
+      _idle.stop();
       _seq.value = 1;
-    } else {
-      _seq.forward(from: 0);
+      return;
     }
+    _loop
+      ..value = 0
+      ..repeat();
+    if (!_idle.isAnimating) _idle.repeat();
+    _seq.forward(from: 0);
+  }
+
+  /// Раскрытие закончено: доводим цикл бликов до бесшовной точки (1.0 ≡ 0) и останавливаем.
+  void _settle() {
+    if (_reduce) {
+      _loop.stop();
+      return;
+    }
+    if (_loop.isAnimating) _loop.animateTo(1.0);
   }
 
   @override
   void dispose() {
+    _flicker?.cancel();
     _seq.dispose();
     _loop.dispose();
-    _flicker?.cancel();
+    _idle.dispose();
+    _dip.dispose();
     super.dispose();
   }
 
@@ -97,30 +151,34 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
       if (e != null && e.name.startsWith('invitation.')) _reloadQuiet();
     });
     final vc = context.vc;
+    final dark = context.isDark;
     final c = _card;
     return Scaffold(
-      backgroundColor: context.isDark ? const Color(0xFF0E0E12) : vc.bg,
-      body: Stack(children: [
-        // Прожектор (включается в момент вспышки).
+      backgroundColor: dark ? const Color(0xFF0E0E12) : vc.bg,
+      body: Stack(fit: StackFit.expand, children: [
+        // Статичная часть сцены: виньетка и плафон — рисуются один раз.
+        Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _SpotlightBasePainter(dark: dark)))),
+        // Луч прожектора (включается в момент вспышки): тяжёлый слой с размытием рисуется
+        // один раз, анимируется только прозрачность.
         Positioned.fill(
-          child: RepaintBoundary(
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_seq, _loop]),
-              builder: (_, __) => CustomPaint(
-                painter: _SpotlightPainter(
-                  on: _lampOpacity(_seq.value) * (_lampDip ? 0.82 : 1),
-                  t: _loop.value,
-                  dark: context.isDark,
-                ),
+          child: IgnorePointer(
+            child: FadeTransition(
+              opacity: _lampOn,
+              child: FadeTransition(
+                opacity: _dip,
+                child: Stack(fit: StackFit.expand, children: [
+                  RepaintBoundary(child: CustomPaint(painter: _SpotlightBeamPainter(dark: dark))),
+                  if (dark) RepaintBoundary(child: CustomPaint(painter: _DustPainter(_idle))),
+                ]),
               ),
             ),
           ),
         ),
-        const Positioned.fill(child: GrainOverlay(opacity: 0.25)),
+        const Positioned.fill(child: GrainOverlay()),
         SafeArea(
           child: Column(children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.s, VibinSpace.m, 0),
               child: Row(children: [
                 RoundIconButton(
                     icon: Icons.close_rounded,
@@ -132,7 +190,7 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
                     onTap: _play,
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 44),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(VibinRadius.pill),
                         border: Border.all(color: vc.line2, width: 2),
@@ -140,7 +198,7 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
                       alignment: Alignment.center,
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.replay_rounded, size: 16, color: vc.text),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: VibinSpace.xs),
                         Text('Ещё раз', style: VibinType.ui(13, color: vc.text, weight: FontWeight.w800)),
                       ]),
                     ),
@@ -153,29 +211,24 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
                       ? const Center(child: CircularProgressIndicator())
                       : Center(
                           child: Padding(
-                            padding: const EdgeInsets.all(24),
+                            padding: const EdgeInsets.all(VibinSpace.xl),
                             child: Text(
                               _error!.status == 404 ? 'Легенда ускользнула — человек уже недоступен' : _error!.userMessage,
                               textAlign: TextAlign.center,
-                              style: VibinType.display(18, color: vc.text, weight: FontWeight.w700),
+                              style: VibinType.display(VibinScale.h5, color: vc.text, weight: FontWeight.w700),
                             ),
                           ),
                         ))
-                  : RepaintBoundary(
-                      child: AnimatedBuilder(
-                        animation: Listenable.merge([_seq, _loop]),
-                        builder: (_, __) => _Stage(card: c, seq: _seq.value, loop: _loop.value),
-                      ),
-                    ),
+                  : RepaintBoundary(child: _Stage(card: c, seq: _seq, loop: _loop, idle: _idle)),
             ),
             if (c != null)
               FadeTransition(
                 opacity: _actionsFade,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  padding: const EdgeInsets.fromLTRB(VibinSpace.m, 0, VibinSpace.m, VibinSpace.m),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     InviteActions(card: c, onChanged: _reloadQuiet),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: VibinSpace.xs),
                     VibinButton('Подробнее', kind: VibinButtonKind.outline, onPressed: () => context.push('/person/${c.userId}')),
                   ]),
                 ),
@@ -192,92 +245,138 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
       if (mounted) setState(() => _card = c);
     } catch (_) {}
   }
-
-  /// Лампа: выключена до вспышки, затем «зажигается с запинками» (ступенчато), потом горит.
-  double _lampOpacity(double s) {
-    if (s < _flashAt) return 0;
-    final k = (s - _flashAt) / 0.15;
-    if (k >= 1) return 1;
-    const steps = [0.0, 0.7, 0.1, 0.9, 0.4, 1.0];
-    return steps[(k * steps.length).floor().clamp(0, steps.length - 1)];
-  }
 }
 
-/// Сцена: шар-загадка, вспышка, карточка.
+/// Показывает [child], только пока [show] истинно для значения [seq].
+/// Пересборка на кадр — тривиальная: возвращается тот же экземпляр child.
+class _SeqGate extends StatelessWidget {
+  final Animation<double> seq;
+  final bool Function(double) show;
+  final Widget child;
+  const _SeqGate({required this.seq, required this.show, required this.child});
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: seq,
+        child: child,
+        builder: (_, ch) => show(seq.value) ? ch! : const SizedBox.shrink(),
+      );
+}
+
+bool _mysteryVisible(double v) => v < 0.62;
+bool _cardVisible(double v) => v > 0.64;
+bool _flashVisible(double v) => v > 0.52 && v < 0.72;
+
+/// Сцена: шар-загадка, вспышка, карточка. Строится один раз; кадры двигают только
+/// Transform/FadeTransition над закэшированными (RepaintBoundary) слоями.
 class _Stage extends StatelessWidget {
   final DiscoveryCard card;
-  final double seq;
-  final double loop;
-  const _Stage({required this.card, required this.seq, required this.loop});
+  final Animation<double> seq;
+  final Animation<double> loop;
+  final Animation<double> idle;
+  const _Stage({required this.card, required this.seq, required this.loop, required this.idle});
 
   @override
   Widget build(BuildContext context) {
     final vc = context.vc;
-    // Шар: виден до 0.62, исчезает с увеличением.
-    final mysteryOut = ((seq - 0.52) / 0.1).clamp(0.0, 1.0);
-    final flash = seq < 0.52 ? 0.0 : (seq < 0.6 ? (seq - 0.52) / 0.08 : (1 - (seq - 0.6) / 0.12).clamp(0.0, 1.0));
-    final cardT = ((seq - 0.64) / 0.3).clamp(0.0, 1.0);
-    final cardSpring = VibinMotion.spring.transform(cardT);
     final type = dominantCategory(card.commonInterests);
+    final tint = categoryColor(type);
+    final width = MediaQuery.sizeOf(context).width;
+    // Шар: виден до 0.62, исчезает с увеличением.
+    final mysteryOut = CurveTween(curve: const Interval(0.52, 0.62));
 
     return Stack(alignment: Alignment.center, children: [
-      if (mysteryOut < 1)
-        Opacity(
-          opacity: 1 - mysteryOut,
-          child: Transform.scale(
-            scale: 1 + mysteryOut * 0.4,
+      _SeqGate(
+        seq: seq,
+        show: _mysteryVisible,
+        child: FadeTransition(
+          opacity: seq.drive(Tween<double>(begin: 1, end: 0).chain(mysteryOut)),
+          child: ScaleTransition(
+            scale: seq.drive(Tween<double>(begin: 1, end: 1.4).chain(mysteryOut)),
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Transform.rotate(
-                angle: math.sin(loop * 2 * math.pi * 9) * 0.09 * (seq < 0.5 ? 1 : 0.4),
-                child: _MysteryBall(color: categoryColor(type), loop: loop),
-              ),
-              const SizedBox(height: 22),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
-                child: Text('Что-то легендарное', textAlign: TextAlign.center, style: VibinType.display(22, color: vc.text)),
-              ),
-              HandNote('совсем рядом…', rotation: -2, color: categoryColor(type)),
-            ]),
+                AnimatedBuilder(
+                  animation: Listenable.merge([seq, loop]),
+                  child: RepaintBoundary(child: _MysteryBall(color: tint, loop: loop)),
+                  builder: (_, ch) => Transform.rotate(
+                    angle: math.sin(loop.value * 2 * math.pi * 9) * 0.09 * (seq.value < 0.5 ? 1 : 0.4),
+                    child: ch,
+                  ),
+                ),
+                const SizedBox(height: VibinSpace.xl),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width - 32),
+                  child: Text('Что-то легендарное',
+                      textAlign: TextAlign.center, style: VibinType.display(VibinScale.h4, color: vc.text)),
+                ),
+                HandNote('совсем рядом…', rotation: -2, color: tint),
+              ]),
             ),
           ),
         ),
-      if (cardT > 0)
-        Opacity(
-          opacity: cardT.clamp(0.0, 1.0),
-          child: Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.identity()
-              ..setEntry(3, 2, 0.001)
-              ..rotateY((1 - cardSpring) * math.pi)
-              ..scale(0.4 + 0.6 * cardSpring),
+      ),
+      _SeqGate(
+        seq: seq,
+        show: _cardVisible,
+        child: FadeTransition(
+          opacity: seq.drive(CurveTween(curve: const Interval(0.64, 0.94))),
+          child: AnimatedBuilder(
+            animation: seq,
+            builder: (_, ch) {
+              final spring = VibinMotion.spring.transform(((seq.value - 0.64) / 0.3).clamp(0.0, 1.0));
+              return Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..setEntry(3, 2, 0.001)
+                  ..rotateY((1 - spring) * math.pi)
+                  ..scale(0.4 + 0.6 * spring),
+                child: ch,
+              );
+            },
             // Карточка ~500 pt высотой: на 375×667 не помещается — уменьшаем целиком.
             child: FittedBox(
               fit: BoxFit.scaleDown,
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('ПОЯВИЛСЯ ЛЕГЕНДАРНЫЙ', style: VibinType.label(vc.muted)),
-                const SizedBox(height: 2),
-                Text('${archetype(type)}!', style: VibinType.display(20, color: categoryColor(type))),
-                const SizedBox(height: 12),
-                SizedBox(
-                    width: math.min(300.0, MediaQuery.sizeOf(context).width - 48),
-                    child: _Slab(card: card, type: type, loop: loop)),
+                const SizedBox(height: VibinSpace.xxs),
+                Text('${archetype(type)}!', style: VibinType.display(VibinScale.h4, color: tint)),
+                const SizedBox(height: VibinSpace.s),
+                // Медленное парение: двигаем готовый слой, сам бокс не перерисовывается.
+                AnimatedBuilder(
+                  animation: idle,
+                  builder: (_, ch) =>
+                      Transform.translate(offset: Offset(0, math.sin(idle.value * 2 * math.pi) * 3), child: ch),
+                  child: SizedBox(
+                    width: math.min(300.0, width - 48),
+                    child: RepaintBoundary(child: _Slab(card: card, type: type, loop: loop)),
+                  ),
+                ),
               ]),
             ),
           ),
         ),
-      if (flash > 0)
-        IgnorePointer(
-          child: Opacity(
-            opacity: flash,
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(colors: [Colors.white, categoryColor(type).withValues(alpha: 0.8), Colors.white.withValues(alpha: 0)], stops: const [0, 0.4, 1]),
+      ),
+      _SeqGate(
+        seq: seq,
+        show: _flashVisible,
+        child: IgnorePointer(
+          child: FadeTransition(
+            opacity: seq.drive(const _Fn(_flashCurve)),
+            child: RepaintBoundary(
+              child: SizedBox.expand(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                        colors: [Colors.white, tint.withValues(alpha: 0.8), Colors.white.withValues(alpha: 0)],
+                        stops: const [0, 0.4, 1]),
+                  ),
+                ),
               ),
             ),
           ),
         ),
+      ),
     ]);
   }
 }
@@ -307,36 +406,61 @@ IconData typeIcon(InterestCategory c) => switch (c) {
     };
 
 /// Бумажный шар-загадка: радиальное затенение, вращающийся блик, клочок с «?».
+/// Свечение — радиальный градиент вместо BoxShadow(blur 50): шар трясётся каждый кадр,
+/// а размытие на движущемся слое дорого для GPU.
 class _MysteryBall extends StatelessWidget {
   final Color color;
-  final double loop;
+  final Animation<double> loop;
   const _MysteryBall({required this.color, required this.loop});
 
   @override
   Widget build(BuildContext context) {
-    final a = loop * 2 * math.pi;
     return SizedBox(
       width: 190,
       height: 190,
-      child: Stack(alignment: Alignment.center, children: [
-        Container(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [BoxShadow(color: color.withValues(alpha: 0.6), blurRadius: 50, spreadRadius: 4)],
+      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
+        Positioned(
+          left: -80,
+          top: -80,
+          right: -80,
+          bottom: -80,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    color.withValues(alpha: 0.6),
+                    color.withValues(alpha: 0.6),
+                    color.withValues(alpha: 0.22),
+                    color.withValues(alpha: 0),
+                  ],
+                  stops: const [0, 0.56, 0.74, 1],
+                ),
+              ),
+            ),
           ),
         ),
         ClipOval(
           child: Stack(children: [
             const Positioned.fill(child: Newsprint(child: SizedBox.expand())),
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(-0.35 + 0.15 * math.cos(a), -0.45 + 0.1 * math.sin(a)),
-                    radius: 0.95,
-                    colors: [Colors.white.withValues(alpha: 0.55), Colors.transparent, Colors.black.withValues(alpha: 0.45)],
-                    stops: const [0, 0.45, 1],
-                  ),
+              child: RepaintBoundary(
+                child: AnimatedBuilder(
+                  animation: loop,
+                  builder: (_, __) {
+                    final a = loop.value * 2 * math.pi;
+                    return DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          center: Alignment(-0.35 + 0.15 * math.cos(a), -0.45 + 0.1 * math.sin(a)),
+                          radius: 0.95,
+                          colors: [Colors.white.withValues(alpha: 0.55), Colors.transparent, Colors.black.withValues(alpha: 0.45)],
+                          stops: const [0, 0.45, 1],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -353,7 +477,7 @@ class _MysteryBall extends StatelessWidget {
               height: 78,
               color: color,
               alignment: Alignment.center,
-              child: Text('?', style: VibinType.display(52, color: const Color(0xFF16171D))),
+              child: Text('?', style: VibinType.display(VibinScale.hero, color: const Color(0xFF16171D))),
             ),
           ),
         ),
@@ -366,7 +490,7 @@ class _MysteryBall extends StatelessWidget {
 class _Slab extends StatelessWidget {
   final DiscoveryCard card;
   final InterestCategory type;
-  final double loop;
+  final Animation<double> loop;
   const _Slab({required this.card, required this.type, required this.loop});
 
   @override
@@ -377,11 +501,11 @@ class _Slab extends StatelessWidget {
     return TiltCard(
       gyro: true,
       maxTilt: 12,
-      borderRadius: BorderRadius.circular(22),
+      borderRadius: BorderRadius.circular(VibinRadius.card),
       child: Container(
-        padding: const EdgeInsets.all(9),
+        padding: const EdgeInsets.all(VibinSpace.xs),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(VibinRadius.card),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -394,27 +518,27 @@ class _Slab extends StatelessWidget {
           DepthLayer(
             depth: 0.4,
             child: Newsprint(
-              radius: BorderRadius.circular(8),
-              padding: const EdgeInsets.fromLTRB(10, 7, 10, 7),
+              radius: BorderRadius.circular(VibinRadius.small),
+              padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xs, VibinSpace.s, VibinSpace.xs),
               child: Row(children: [
-                Container(width: 5, height: 40, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [VibinPalette.butter, tint]))),
-                const SizedBox(width: 8),
+                Container(width: 5, height: 46, decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [VibinPalette.butter, tint]))),
+                const SizedBox(width: VibinSpace.xs),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('2026 VIBIN · ЛЕГЕНДАРНЫЙ МЭТЧ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
-                    Text('${archetype(type).toUpperCase()} — HOLO', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
-                    Text('1-Е ИЗДАНИЕ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
+                    Text('2026 VIBIN · ЛЕГЕНДАРНЫЙ МЭТЧ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800)),
+                    Text('${archetype(type).toUpperCase()} — HOLO', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800)),
+                    Text('1-Е ИЗДАНИЕ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800)),
                   ]),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: VibinSpace.xs),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                  Text('VIBIN GRADED', style: VibinType.stamp(8, color: ink)),
-                  Text('VIBE $grade', style: VibinType.display(14, color: ink)),
+                  Text('VIBIN GRADED', style: VibinType.stamp(9, color: ink)),
+                  Text('VIBE $grade', style: VibinType.display(VibinScale.h6, color: ink)),
                 ]),
               ]),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: VibinSpace.xs),
           DepthLayer(depth: 0.8, child: _TcgCard(card: card, type: type, loop: loop)),
         ]),
       ),
@@ -426,7 +550,7 @@ class _Slab extends StatelessWidget {
 class _TcgCard extends StatelessWidget {
   final DiscoveryCard card;
   final InterestCategory type;
-  final double loop;
+  final Animation<double> loop;
   const _TcgCard({required this.card, required this.type, required this.loop});
 
   @override
@@ -440,13 +564,14 @@ class _TcgCard extends StatelessWidget {
     final value = card.matchScore != null ? '${card.matchScore}' : '${card.commonInterestCount}';
 
     return Container(
-      padding: const EdgeInsets.all(6),
+      padding: const EdgeInsets.all(VibinSpace.xxs),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
+        // Концентрично с боксом: card − отступ бокса.
+        borderRadius: BorderRadius.circular(VibinRadius.card - VibinSpace.xs),
         gradient: LinearGradient(colors: [tint, VibinPalette.lilac, const Color(0xFFF6F5F1), tint]),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: BorderRadius.circular(VibinRadius.small),
         child: Stack(children: [
           // Перламутр.
           const Positioned.fill(
@@ -460,39 +585,29 @@ class _TcgCard extends StatelessWidget {
               ),
             ),
           ),
-          // Бегущий блик по перламутру.
+          // Бегущий блик по перламутру — свой слой, остальное не перерисовывается.
           Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment(-1.5 + 3 * loop, -1),
-                    end: Alignment(-0.5 + 3 * loop, 1),
-                    colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.55), Colors.white.withValues(alpha: 0)],
-                  ),
-                ),
-              ),
-            ),
+            child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _SheenPainter(loop)))),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xs, VibinSpace.s, VibinSpace.xs),
             child: DefaultTextStyle.merge(
               style: const TextStyle(color: ink),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-                    decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(4), border: Border.all(color: ink, width: 1)),
-                    child: Text('Ур. ${card.commonInterestCount.clamp(1, 9)}', style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
+                    padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xxs, vertical: 2),
+                    decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(VibinRadius.sticker), border: Border.all(color: ink, width: 1)),
+                    child: Text('Ур. ${card.commonInterestCount.clamp(1, 9)}', style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800)),
                   ),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: VibinSpace.xs),
                   Expanded(
                     child: Text(card.displayName,
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.news(17, color: ink, weight: FontWeight.w700)),
                   ),
-                  Text(card.matchScore != null ? 'СОВП ' : 'ОБЩ ', style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
+                  Text(card.matchScore != null ? 'СОВП ' : 'ОБЩ ', style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800)),
                   Text(value, style: VibinType.news(20, color: ink)),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: VibinSpace.xxs),
                   Container(
                     width: 22,
                     height: 22,
@@ -500,63 +615,63 @@ class _TcgCard extends StatelessWidget {
                     child: Icon(typeIcon(type), size: 13, color: ink),
                   ),
                 ]),
-                const SizedBox(height: 6),
+                const SizedBox(height: VibinSpace.xs),
                 // Обложка + голо-фольга.
                 Container(
                   height: 128,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(VibinRadius.small),
                     border: Border.all(color: VibinPalette.lilac, width: 3),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: BorderRadius.circular(VibinRadius.small - 3),
                     child: Stack(children: [
-                      Positioned.fill(child: CustomPaint(painter: _CoverPainter(type))),
-                      Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _HoloPainter(loop)))),
+                      Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _CoverPainter(type)))),
+                      Positioned.fill(child: IgnorePointer(child: RepaintBoundary(child: CustomPaint(painter: _HoloPainter(loop))))),
                     ]),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: VibinSpace.xxs),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(99)),
+                  padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: 2),
+                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(VibinRadius.pill)),
                   child: Text('Тип: ${categoryTitle(type)} · ${proximityTitle(card.proximity)} от тебя',
                       textAlign: TextAlign.center, style: VibinType.news(10, italic: true, weight: FontWeight.w400, color: ink)),
                 ),
                 _ability(tint, 'Сила вайба: $a1', 'Знает, с чего начать разговор именно про это.', 60),
                 _ability(tint, a2, rest.isEmpty ? 'Ещё одна общая тема — разговор не закончится.' : 'А ещё: $rest.', 80),
                 Container(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  padding: const EdgeInsets.symmetric(vertical: VibinSpace.xxs),
                   decoration: BoxDecoration(border: Border(top: BorderSide(color: ink.withValues(alpha: 0.15)))),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('слабость: спойлеры', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
-                      const SizedBox(width: 10),
-                      Text('сопр.: паузы −30', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
-                      const SizedBox(width: 10),
-                      Text('до встречи: ●●●', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
+                      Text('слабость: спойлеры', style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w700)),
+                      const SizedBox(width: VibinSpace.s),
+                      Text('сопр.: паузы −30', style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w700)),
+                      const SizedBox(width: VibinSpace.s),
+                      Text('до встречи: ●●●', style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w700)),
                     ]),
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: VibinSpace.xxs),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(VibinRadius.small),
                     border: Border.all(color: ink.withValues(alpha: 0.3)),
                   ),
                   child: Text(_flavor(type), style: VibinType.news(10, italic: true, weight: FontWeight.w400, color: ink)),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: VibinSpace.xxs),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
                   Flexible(
                       child: Text('★★★ ЛЕГЕНДАРНЫЙ',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800))),
-                  const SizedBox(width: 6),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w800))),
+                  const SizedBox(width: VibinSpace.xs),
                   Flexible(
                       child: Text('Илл.: Vibin Studio · ©2026',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w700))),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: ink, weight: FontWeight.w700))),
                 ]),
               ]),
             ),
@@ -567,7 +682,7 @@ class _TcgCard extends StatelessWidget {
   }
 
   Widget _ability(Color tint, String name, String desc, int power) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 4),
+        padding: const EdgeInsets.symmetric(vertical: VibinSpace.xxs),
         decoration: BoxDecoration(border: Border(top: BorderSide(color: const Color(0xFF16171D).withValues(alpha: 0.15)))),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Container(
@@ -576,11 +691,11 @@ class _TcgCard extends StatelessWidget {
             decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
             child: Icon(typeIcon(type), size: 11, color: const Color(0xFF16171D)),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: VibinSpace.xs),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.news(12, color: const Color(0xFF16171D))),
-              Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.ui(10, color: const Color(0xFF30313B))),
+              Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.ui(VibinScale.micro, color: const Color(0xFF30313B))),
             ]),
           ),
           Text('$power', style: VibinType.news(15, color: const Color(0xFF16171D))),
@@ -595,33 +710,79 @@ class _TcgCard extends StatelessWidget {
       };
 }
 
-/// Голографическая «космо-фольга»: радужный перелив + мерцающие точки (плавно).
-class _HoloPainter extends CustomPainter {
-  final double t;
-  _HoloPainter(this.t);
+/// Бегущий блик по перламутру. Шейдер создаётся один раз на размер; движение — сдвиг холста.
+class _SheenPainter extends CustomPainter {
+  final Animation<double> t;
+  _SheenPainter(this.t) : super(repaint: t);
+
+  final Paint _paint = Paint();
+  Size? _for;
 
   @override
   void paint(Canvas canvas, Size s) {
     final rect = Offset.zero & s;
-    canvas.drawRect(
-        rect,
-        Paint()
-          ..blendMode = BlendMode.softLight
-          ..shader = SweepGradient(
-            center: Alignment(math.cos(t * 2 * math.pi) * 0.6, math.sin(t * 2 * math.pi) * 0.6),
-            colors: const [
-              Color(0x668584E8),
-              Color(0x6683CDB5),
-              Color(0x66F5D77E),
-              Color(0x66F3AFA4),
-              Color(0x668584E8),
-            ],
-          ).createShader(rect));
+    if (_for != s) {
+      _for = s;
+      // Положение при t = 0: от (-1.5, -1) до (-0.5, 1); дальше — чистый сдвиг по X на 1.5·w·t.
+      _paint.shader = LinearGradient(
+        begin: const Alignment(-1.5, -1),
+        end: const Alignment(-0.5, 1),
+        colors: [Colors.white.withValues(alpha: 0), Colors.white.withValues(alpha: 0.55), Colors.white.withValues(alpha: 0)],
+      ).createShader(rect);
+    }
+    final dx = 1.5 * s.width * t.value;
+    canvas.save();
+    canvas.translate(dx, 0);
+    canvas.drawRect(rect.shift(Offset(-dx, 0)), _paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SheenPainter old) => old.t != t;
+}
+
+/// Голографическая «космо-фольга»: радужный перелив + мерцающие точки (плавно).
+/// Без аллокаций на кадр: шейдер кэшируется по размеру и сдвигается холстом, Paint один.
+class _HoloPainter extends CustomPainter {
+  final Animation<double> t;
+  _HoloPainter(this.t) : super(repaint: t);
+
+  static final List<Offset> _dots = () {
     final r = math.Random(4);
-    for (var i = 0; i < 26; i++) {
-      final p = Offset(r.nextDouble() * s.width, r.nextDouble() * s.height);
-      final tw = (math.sin(t * 2 * math.pi * 3 + i) + 1) / 2;
-      canvas.drawCircle(p, 1 + tw * 1.4, Paint()..color = Colors.white.withValues(alpha: 0.25 + 0.6 * tw));
+    return [for (var i = 0; i < 26; i++) Offset(r.nextDouble(), r.nextDouble())];
+  }();
+
+  final Paint _sweep = Paint()..blendMode = BlendMode.softLight;
+  final Paint _dot = Paint();
+  Size? _for;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final rect = Offset.zero & s;
+    if (_for != s) {
+      _for = s;
+      // Развёртка с центром в (0, 0) локальных координат.
+      _sweep.shader = const SweepGradient(
+        colors: [
+          Color(0x668584E8),
+          Color(0x6683CDB5),
+          Color(0x66F5D77E),
+          Color(0x66F3AFA4),
+          Color(0x668584E8),
+        ],
+      ).createShader(Rect.fromCenter(center: Offset.zero, width: s.width, height: s.height));
+    }
+    final a = t.value * 2 * math.pi;
+    final center = rect.center + Offset(math.cos(a) * 0.6 * s.width / 2, math.sin(a) * 0.6 * s.height / 2);
+    canvas.save();
+    canvas.translate(center.dx, center.dy);
+    canvas.drawRect(rect.shift(-center), _sweep);
+    canvas.restore();
+    for (var i = 0; i < _dots.length; i++) {
+      final p = Offset(_dots[i].dx * s.width, _dots[i].dy * s.height);
+      final tw = (math.sin(a * 3 + i) + 1) / 2;
+      _dot.color = Colors.white.withValues(alpha: 0.25 + 0.6 * tw);
+      canvas.drawCircle(p, 1 + tw * 1.4, _dot);
     }
   }
 
@@ -755,18 +916,14 @@ class _CoverPainter extends CustomPainter {
   bool shouldRepaint(_CoverPainter old) => old.type != type;
 }
 
-/// Сценический прожектор: плафон, тёплый конус, пятно на полу, пылинки, виньетка.
-class _SpotlightPainter extends CustomPainter {
-  final double on; // 0..1 (ступенчатое включение и мерцание)
-  final double t; // 0..1 цикл для пылинок
+/// Сцена, статичная часть: виньетка по краям и плафон. Рисуется один раз.
+class _SpotlightBasePainter extends CustomPainter {
   final bool dark;
-  _SpotlightPainter({required this.on, required this.t, required this.dark});
+  const _SpotlightBasePainter({required this.dark});
 
   @override
   void paint(Canvas canvas, Size s) {
-    final w = s.width, h = s.height;
     final rect = Offset.zero & s;
-    // Виньетка по краям.
     canvas.drawRect(
         rect,
         Paint()
@@ -776,14 +933,29 @@ class _SpotlightPainter extends CustomPainter {
             colors: [Colors.transparent, (dark ? Colors.black : const Color(0xFF30313B)).withValues(alpha: dark ? 0.55 : 0.22)],
             stops: const [0.45, 1],
           ).createShader(rect));
-    // Плафон.
-    final lamp = Offset(w / 2, 4);
+    final lamp = Offset(s.width / 2, 4);
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: lamp, width: 70, height: 34), const Radius.circular(20)),
         Paint()..color = const Color(0xFF0B0B0F));
-    if (on <= 0) return;
+  }
+
+  @override
+  bool shouldRepaint(_SpotlightBasePainter old) => old.dark != dark;
+}
+
+/// Луч прожектора на полной яркости: лампа, тёплый конус, пятно на полу.
+/// Рисуется один раз (размытие дорогое); включение и мерцание — FadeTransition сверху.
+class _SpotlightBeamPainter extends CustomPainter {
+  final bool dark;
+  const _SpotlightBeamPainter({required this.dark});
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width, h = s.height;
+    final rect = Offset.zero & s;
     final warm = dark ? const Color(0xFFFFF6DC) : Colors.white;
+    final lamp = Offset(w / 2, 4);
     canvas.drawOval(Rect.fromCenter(center: lamp + const Offset(0, 14), width: 34, height: 9),
-        Paint()..color = warm.withValues(alpha: 0.95 * on));
+        Paint()..color = warm.withValues(alpha: 0.95));
     // Конус света.
     final cone = Path()
       ..moveTo(w / 2 - 22, 18)
@@ -798,7 +970,7 @@ class _SpotlightPainter extends CustomPainter {
           ..shader = RadialGradient(
             center: const Alignment(0, -1),
             radius: 1.1,
-            colors: [warm.withValues(alpha: (dark ? 0.42 : 0.6) * on), warm.withValues(alpha: (dark ? 0.12 : 0.25) * on), warm.withValues(alpha: 0)],
+            colors: [warm.withValues(alpha: dark ? 0.42 : 0.6), warm.withValues(alpha: dark ? 0.12 : 0.25), warm.withValues(alpha: 0)],
             stops: const [0, 0.5, 1],
           ).createShader(rect));
     // Пятно на «полу».
@@ -806,19 +978,36 @@ class _SpotlightPainter extends CustomPainter {
         Rect.fromCenter(center: Offset(w / 2, h * 0.76), width: w * 1.05, height: 120),
         Paint()
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12)
-          ..color = warm.withValues(alpha: (dark ? 0.26 : 0.5) * on));
-    // Пылинки в луче (плавный дрейф).
-    if (!dark) return;
+          ..color = warm.withValues(alpha: dark ? 0.26 : 0.5));
+  }
+
+  @override
+  bool shouldRepaint(_SpotlightBeamPainter old) => old.dark != dark;
+}
+
+/// Пылинки в луче (только тёмная тема): 8 точек, свой слой, без аллокаций на кадр.
+class _DustPainter extends CustomPainter {
+  final Animation<double> t;
+  _DustPainter(this.t) : super(repaint: t);
+
+  static const _warm = Color(0xFFFFF6DC);
+  static final List<Offset> _motes = () {
     final r = math.Random(9);
-    for (var i = 0; i < 8; i++) {
-      final x0 = w * (0.3 + r.nextDouble() * 0.4);
-      final y0 = h * (0.15 + r.nextDouble() * 0.55);
-      final phase = (t + i / 8) % 1.0;
-      final p = Offset(x0 + math.sin(phase * 2 * math.pi) * 10, y0 - phase * 60);
-      canvas.drawCircle(p, 1.4, Paint()..color = warm.withValues(alpha: 0.55 * on * math.sin(phase * math.pi)));
+    return [for (var i = 0; i < 8; i++) Offset(0.3 + r.nextDouble() * 0.4, 0.15 + r.nextDouble() * 0.55)];
+  }();
+
+  final Paint _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    for (var i = 0; i < _motes.length; i++) {
+      final phase = (t.value + i / _motes.length) % 1.0;
+      final p = Offset(s.width * _motes[i].dx + math.sin(phase * 2 * math.pi) * 10, s.height * _motes[i].dy - phase * 60);
+      _paint.color = _warm.withValues(alpha: 0.55 * math.sin(phase * math.pi));
+      canvas.drawCircle(p, 1.4, _paint);
     }
   }
 
   @override
-  bool shouldRepaint(_SpotlightPainter old) => old.on != on || old.t != t || old.dark != dark;
+  bool shouldRepaint(_DustPainter old) => old.t != t;
 }

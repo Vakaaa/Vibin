@@ -139,8 +139,8 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text.rich(TextSpan(children: [
-                    TextSpan(text: 'Приглашения', style: VibinType.display(26, color: vc.text)),
-                    TextSpan(text: '.', style: VibinType.display(26, color: vc.signal)),
+                    TextSpan(text: 'Приглашения', style: VibinType.display(VibinScale.h3, color: vc.text)),
+                    TextSpan(text: '.', style: VibinType.display(VibinScale.h3, color: vc.signal)),
                   ])),
                 ),
               ),
@@ -281,7 +281,7 @@ class _InviteRow extends StatelessWidget {
     final vc = context.vc;
     final pending = inv.isPending;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: VibinSpace.s),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -309,17 +309,17 @@ class _InviteRow extends StatelessWidget {
             ]),
           ],
           if (pending && incoming) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: VibinSpace.s),
             Row(children: [
               Expanded(child: VibinButton('Отклонить', kind: VibinButtonKind.outline, onPressed: busy ? null : onDecline)),
-              const SizedBox(width: 10),
+              const SizedBox(width: VibinSpace.s),
               Expanded(child: VibinButton('Принять', loading: busy, onPressed: onAccept)),
             ]),
           ] else if (pending && !incoming) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: VibinSpace.s),
             VibinButton('Отменить', kind: VibinButtonKind.outline, loading: busy, onPressed: onCancel),
           ] else if (inv.status == InvitationStatus.accepted && onOpenChat != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: VibinSpace.s),
             VibinButton('Открыть чат', onPressed: onOpenChat),
           ],
         ]),

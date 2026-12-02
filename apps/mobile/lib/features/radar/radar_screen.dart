@@ -27,7 +27,6 @@ class RadarScreen extends ConsumerStatefulWidget {
 class _RadarScreenState extends ConsumerState<RadarScreen> {
   late final AppLifecycleListener _life;
   StreamSubscription<RadarNav>? _nav;
-  Timer? _tick;
 
   @override
   void initState() {
@@ -39,10 +38,6 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     _nav = ref.read(radarProvider.notifier).navSignal.stream.listen((n) {
       if (n == RadarNav.completeProfile && mounted) context.go('/onboarding/profile');
     });
-    // Таймер обратного отсчёта сессии (перерисовка раз в секунду).
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && ref.read(radarProvider).active) setState(() {});
-    });
     Future.microtask(_loadInvites);
   }
 
@@ -50,7 +45,6 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
   void dispose() {
     _life.dispose();
     _nav?.cancel();
-    _tick?.cancel();
     super.dispose();
   }
 
@@ -87,34 +81,34 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
           },
           child: ListView(
             // Низ: высота плавающего таббара (extendBody даёт её в padding.bottom) + запас.
-            padding: EdgeInsets.fromLTRB(16, 16, 16, math.max(110.0, MediaQuery.paddingOf(context).bottom + 20)),
+            padding: EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.m, VibinSpace.m, math.max(110.0, MediaQuery.paddingOf(context).bottom + 20)),
             children: [
               _Header(name: profile?.displayName ?? '', id: profile?.id ?? '', avatarUrl: profile?.avatarUrl,
                   invites: ref.watch(incomingInvitesProvider)),
-              const SizedBox(height: 16),
+              const SizedBox(height: VibinSpace.m),
               if (s.loading)
                 const Padding(padding: EdgeInsets.all(48), child: Center(child: CircularProgressIndicator()))
               else ...[
                 _Hero(state: s, onToggle: s.active ? ctl.pause : ctl.turnOn),
-                const SizedBox(height: 14),
+                const SizedBox(height: VibinSpace.m),
                 _RadiusPills(selected: s.radiusMeters, enabled: !s.busy, onPick: ctl.setRadius),
-                const SizedBox(height: 14),
+                const SizedBox(height: VibinSpace.m),
                 ..._statusBanners(context, s, ctl),
                 _Bento(state: s),
-                const SizedBox(height: 18),
+                const SizedBox(height: VibinSpace.l),
                 if (s.active && s.searched && s.cards.isEmpty)
                   Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24),
+                    padding: const EdgeInsets.symmetric(vertical: VibinSpace.xl),
                     child: Column(children: [
-                      Text('Никого рядом', style: VibinType.display(20, color: vc.text)),
-                      const SizedBox(height: 6),
+                      Text('Никого рядом', style: VibinType.display(VibinScale.h4, color: vc.text)),
+                      const SizedBox(height: VibinSpace.xs),
                       Text('Попробуй радиус побольше или загляни позже.',
                           textAlign: TextAlign.center, style: VibinType.ui(14, color: vc.muted)),
                     ]),
                   ),
                 if (s.cards.isNotEmpty) ...[
                   Text('ВСЕ, КТО РЯДОМ', style: VibinType.label(vc.muted)),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: VibinSpace.s),
                   for (final c in s.cards) _PersonRow(card: c),
                 ],
               ],
@@ -129,9 +123,9 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
     final out = <Widget>[];
     void add(String title, String text, {String? action, VoidCallback? onAction}) {
       out.add(Padding(
-        padding: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.only(bottom: VibinSpace.m),
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.all(VibinSpace.m),
           decoration: BoxDecoration(
             color: context.vc.surface,
             borderRadius: BorderRadius.circular(VibinRadius.card),
@@ -141,12 +135,12 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(title, style: VibinType.ui(15, color: context.vc.text, weight: FontWeight.w800)),
-                const SizedBox(height: 2),
+                const SizedBox(height: VibinSpace.xxs),
                 Text(text, style: VibinType.ui(13, color: context.vc.muted)),
               ]),
             ),
             if (action != null) ...[
-              const SizedBox(width: 10),
+              const SizedBox(width: VibinSpace.s),
               VibinButton(action, onPressed: onAction, expand: false, kind: VibinButtonKind.outline),
             ],
           ]),
@@ -203,11 +197,11 @@ class _Header extends StatelessWidget {
           child: VibinAvatar(id: id, name: name, url: avatarUrl, size: 48, ring: vc.text),
         ),
       ),
-      const SizedBox(width: 12),
+      const SizedBox(width: VibinSpace.s),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(name.isEmpty ? 'Привет!' : 'Привет, $name',
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(18, color: vc.text, weight: FontWeight.w700)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h5, color: vc.text, weight: FontWeight.w700)),
           Text(date, style: VibinType.ui(13, color: vc.muted)),
         ]),
       ),
@@ -232,17 +226,6 @@ class _Hero extends StatelessWidget {
     final active = state.active;
     final n = state.matchingUsersCount;
     final exp = state.availability?.expiresAt;
-    String sub;
-    if (!active) {
-      sub = 'тебя сейчас никто не видит';
-    } else if (exp != null) {
-      final left = exp.difference(DateTime.now());
-      final m = left.inMinutes.clamp(0, 99);
-      final sec = (left.inSeconds % 60).clamp(0, 59);
-      sub = 'радар включён · ещё ${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
-    } else {
-      sub = 'подними глаза, они рядом';
-    }
     final headline = !active
         ? 'Радар на паузе'
         : n == 0
@@ -261,7 +244,7 @@ class _Hero extends StatelessWidget {
           child: Stack(clipBehavior: Clip.none, children: [
             const Positioned(right: -18, top: -14, child: ClayAsterisk(size: 140)),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+              padding: const EdgeInsets.fromLTRB(VibinSpace.l, VibinSpace.l, VibinSpace.l, VibinSpace.m),
               child: DepthLayer(
                 depth: 0.6,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -269,14 +252,15 @@ class _Hero extends StatelessWidget {
                     // Доля ширины, а не 210 pt: место под звёздочку справа на любом экране.
                     width: math.min(260.0, MediaQuery.sizeOf(context).width * 0.56),
                     child: Text(headline,
-                        maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(28, color: vc.onPastel)),
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h3, color: vc.onPastel)),
                   ),
-                  const SizedBox(height: 6),
-                  Text(sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  const SizedBox(height: VibinSpace.xs),
+                  // Обратный отсчёт тикает сам по себе — экран раз в секунду не пересобирается.
+                  _SessionSub(
+                      active: active,
+                      expiresAt: exp,
                       style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: VibinSpace.m),
                   Row(children: [
                     if (active && stack.isNotEmpty)
                       DepthLayer(
@@ -314,7 +298,7 @@ class _Hero extends StatelessWidget {
                           ]),
                         ),
                       ),
-                    if (active && stack.isNotEmpty) const SizedBox(width: 10),
+                    if (active && stack.isNotEmpty) const SizedBox(width: VibinSpace.s),
                     Semantics(
                       button: true,
                       label: active ? 'Поставить радар на паузу' : 'Включить радар',
@@ -322,7 +306,7 @@ class _Hero extends StatelessWidget {
                         onTap: state.busy ? null : onToggle,
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m),
                           decoration: BoxDecoration(
                             color: active ? Colors.transparent : vc.onPastel,
                             borderRadius: BorderRadius.circular(VibinRadius.pill),
@@ -373,7 +357,7 @@ class _RadiusPills extends StatelessWidget {
         for (final r in kRadiusOptions)
           Expanded(
             child: Padding(
-              padding: EdgeInsets.only(right: r == kRadiusOptions.last ? 0 : 8),
+              padding: EdgeInsets.only(right: r == kRadiusOptions.last ? 0 : VibinSpace.xs),
               child: Semantics(
                 button: true,
                 selected: r == selected,
@@ -389,14 +373,14 @@ class _RadiusPills extends StatelessWidget {
                       border: Border.all(color: r == selected ? vc.text : vc.line2, width: 2),
                     ),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text('радиус',
-                          style: VibinType.ui(10, color: (r == selected ? vc.bg : vc.text).withValues(alpha: 0.7))),
+                          style: VibinType.ui(VibinScale.micro, color: (r == selected ? vc.bg : vc.text).withValues(alpha: 0.7))),
                       Text(r >= 1000 ? '1 км' : '$r м',
-                          style: VibinType.display(14, color: r == selected ? vc.bg : vc.text, weight: FontWeight.w700)),
+                          style: VibinType.display(VibinScale.h6, color: r == selected ? vc.bg : vc.text, weight: FontWeight.w700)),
                     ]),
                     ),
                   ),
@@ -425,7 +409,7 @@ class _Bento extends StatelessWidget {
             onTap: () => context.push('/radar/map'),
             child: Container(
               color: VibinPalette.peach,
-              padding: const EdgeInsets.all(14),
+              padding: const EdgeInsets.all(VibinSpace.s),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('РАДАР', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(context.vc.onPastel)),
                 Expanded(
@@ -447,17 +431,17 @@ class _Bento extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: VibinSpace.s),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: _BestTile(card: best)),
-            const SizedBox(height: 10),
+            const SizedBox(height: VibinSpace.s),
             Expanded(
               child: Clipping(
                 seed: 3,
                 rotation: -2.5,
                 tape: false,
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                padding: const EdgeInsets.all(VibinSpace.s),
                 // Текст вырезки целиком ужимается под высоту плитки, а не вылезает за неё.
                 child: LayoutBuilder(builder: (context, box) => FittedBox(
                 fit: BoxFit.scaleDown,
@@ -466,11 +450,11 @@ class _Bento extends StatelessWidget {
                 width: box.maxWidth,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Container(
-                    padding: const EdgeInsets.only(bottom: 4),
+                    padding: const EdgeInsets.only(bottom: VibinSpace.xxs),
                     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: VibinPalette.newsInk, width: 2))),
                     child: Text('ВЕСТИ РАЙОНА', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.stamp(10, color: VibinPalette.newsInk)),
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: VibinSpace.xxs),
                   Text('Ты здесь не один.',
                       maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.news(17, color: VibinPalette.newsInk)),
                   Text(
@@ -505,19 +489,19 @@ class _BestTile extends StatelessWidget {
       onTap: c == null ? null : () => context.push(c.isLegendary ? '/legendary/${c.userId}' : '/person/${c.userId}'),
       child: Container(
         color: VibinPalette.mint,
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(VibinSpace.s),
         child: c == null
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('СОВПАДЕНИЕ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(vc.onPastel)),
                 const Spacer(),
-                Text('Пока пусто', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(18, color: vc.onPastel)),
+                Text('Пока пусто', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h5, color: vc.onPastel)),
               ])
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Flexible(
                       child: Text('СОВПАДЕНИЕ',
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(vc.onPastel))),
-                  const SizedBox(width: 6),
+                  const SizedBox(width: VibinSpace.xs),
                   // «ЛЕГЕНДАРНЫЙ» шире половины плитки на 375 pt — ужимаем, а не выталкиваем.
                   Flexible(
                     child: StickerIn(
@@ -525,10 +509,10 @@ class _BestTile extends StatelessWidget {
                     child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                      decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(4)),
+                      padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: VibinSpace.xxs),
+                      decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(VibinRadius.sticker)),
                       child: Text(rarityTitle(c.rarity).toUpperCase(),
-                          style: VibinType.stamp(8,
+                          style: VibinType.stamp(9,
                               color: c.rarity == Rarity.common ? VibinColors.dark.text : vc.onPastel)),
                     ),
                     ),
@@ -542,7 +526,7 @@ class _BestTile extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
                     child: Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount} общ.',
-                        style: VibinType.display(30, color: vc.onPastel)),
+                        style: VibinType.display(VibinScale.h3, color: vc.onPastel)),
                   ),
                 ),
                 Text('${c.displayName} · ${proximityTitle(c.proximity)}',
@@ -553,8 +537,75 @@ class _BestTile extends StatelessWidget {
   }
 }
 
+/// Подпись под заголовком героя. Обратный отсчёт тикает раз в секунду только здесь,
+/// а не через setState всего экрана радара.
+class _SessionSub extends StatefulWidget {
+  final bool active;
+  final DateTime? expiresAt;
+  final TextStyle style;
+  const _SessionSub({required this.active, required this.expiresAt, required this.style});
+
+  @override
+  State<_SessionSub> createState() => _SessionSubState();
+}
+
+class _SessionSubState extends State<_SessionSub> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SessionSub old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final need = widget.active && widget.expiresAt != null;
+    if (need && _tick == null) {
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!need) {
+      _tick?.cancel();
+      _tick = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final exp = widget.expiresAt;
+    String sub;
+    if (!widget.active) {
+      sub = 'тебя сейчас никто не видит';
+    } else if (exp != null) {
+      final left = exp.difference(DateTime.now());
+      final m = left.inMinutes.clamp(0, 99);
+      final sec = (left.inSeconds % 60).clamp(0, 59);
+      sub = 'радар включён · ещё ${m.toString().padLeft(2, '0')}:${sec.toString().padLeft(2, '0')}';
+    } else {
+      sub = 'подними глаза, они рядом';
+    }
+    return Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: widget.style);
+  }
+}
+
 /// Сонар: плавная развёртка 4 с, отметки вспыхивают, когда луч проходит над ними.
 /// Положения отметок ДЕКОРАТИВНЫЕ (API не отдаёт координаты/направление) — стабильны по userId.
+///
+/// Слои: кольца и «ты» рисуются один раз; на кадр перерисовывается только луч и отметки
+/// (свой RepaintBoundary, Paint'ы переиспользуются). Тикер стоит, когда радар выключен,
+/// включено «уменьшение движения» или экран не виден (TickerMode).
 class Sonar extends StatefulWidget {
   final List<DiscoveryCard> people;
   final bool active;
@@ -567,26 +618,43 @@ class Sonar extends StatefulWidget {
 
 class _SonarState extends State<Sonar> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: VibinMotion.sonarTurn);
+  List<_Blip> _blips = const [];
+  bool _reduce = false;
+
+  static const _ink = Color(0xFF16171D);
 
   @override
   void initState() {
     super.initState();
+    _blips = _makeBlips(widget.people);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduce = MediaQuery.of(context).disableAnimations;
     _sync();
   }
 
   @override
   void didUpdateWidget(covariant Sonar old) {
     super.didUpdateWidget(old);
+    if (!identical(old.people, widget.people)) _blips = _makeBlips(widget.people);
     _sync();
   }
 
   void _sync() {
-    if (widget.active) {
+    if (widget.active && !_reduce) {
       if (!_c.isAnimating) _c.repeat();
     } else {
       _c.stop();
     }
   }
+
+  static List<_Blip> _makeBlips(List<DiscoveryCard> people) => [
+        for (final p in people.take(8))
+          _Blip(_hashAngle(p.userId), 0.38 + (_hash(p.userId) % 45) / 100, avatarColor(p.userId)),
+      ];
 
   @override
   void dispose() {
@@ -596,26 +664,27 @@ class _SonarState extends State<Sonar> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.of(context).disableAnimations;
+    final size = Size.square(widget.size);
     return Semantics(
       label: widget.active ? 'Радар: ${widget.people.length} рядом' : 'Радар выключен',
       child: RepaintBoundary(
-        child: AnimatedBuilder(
-        animation: _c,
-        builder: (_, __) => CustomPaint(
-          size: Size.square(widget.size),
-          painter: _SonarPainter(
-            sweep: reduce ? 0 : _c.value * 2 * math.pi,
-            active: widget.active,
-            reduce: reduce,
-            blips: [
-              for (final p in widget.people.take(8))
-                _Blip(_hashAngle(p.userId), 0.38 + (_hash(p.userId) % 45) / 100, avatarColor(p.userId)),
-            ],
-            ink: const Color(0xFF16171D),
+        child: CustomPaint(
+          size: size,
+          painter: const _SonarRingsPainter(ink: _ink),
+          foregroundPainter: const _SonarCenterPainter(ink: _ink),
+          child: RepaintBoundary(
+            child: CustomPaint(
+              size: size,
+              painter: _SonarSweepPainter(
+                anim: _c,
+                active: widget.active,
+                reduce: _reduce,
+                blips: _blips,
+                ink: _ink,
+              ),
+            ),
           ),
         ),
-      ),
       ),
     );
   }
@@ -631,13 +700,10 @@ class _Blip {
   const _Blip(this.angle, this.r, this.color);
 }
 
-class _SonarPainter extends CustomPainter {
-  final double sweep;
-  final bool active;
-  final bool reduce;
-  final List<_Blip> blips;
+/// Статичные кольца сонара.
+class _SonarRingsPainter extends CustomPainter {
   final Color ink;
-  _SonarPainter({required this.sweep, required this.active, required this.reduce, required this.blips, required this.ink});
+  const _SonarRingsPainter({required this.ink});
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -650,23 +716,81 @@ class _SonarPainter extends CustomPainter {
     canvas.drawCircle(c, R - 2, ring);
     canvas.drawCircle(c, R * 0.62, ring..strokeWidth = 2);
     canvas.drawCircle(c, R * 0.3, ring..color = ink.withValues(alpha: 0.35));
+  }
+
+  @override
+  bool shouldRepaint(_SonarRingsPainter old) => old.ink != ink;
+}
+
+/// Статичная метка «ты» поверх луча и отметок.
+class _SonarCenterPainter extends CustomPainter {
+  final Color ink;
+  const _SonarCenterPainter({required this.ink});
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero);
+    canvas.drawCircle(c, 20, Paint()..color = ink);
+    final tp = TextPainter(
+      text: TextSpan(text: 'ты', style: VibinType.display(VibinScale.h6, color: VibinPalette.butter)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    tp.dispose();
+  }
+
+  @override
+  bool shouldRepaint(_SonarCenterPainter old) => old.ink != ink;
+}
+
+/// Луч и отметки — единственный слой, который перерисовывается на кадр.
+/// Paint'ы и шейдер луча создаются один раз; поворот луча — поворот холста.
+class _SonarSweepPainter extends CustomPainter {
+  final Animation<double> anim;
+  final bool active;
+  final bool reduce;
+  final List<_Blip> blips;
+  final Color ink;
+  _SonarSweepPainter({required this.anim, required this.active, required this.reduce, required this.blips, required this.ink})
+      : super(repaint: anim);
+
+  final Paint _trail = Paint();
+  final Paint _beam = Paint()
+    ..strokeWidth = 2.5
+    ..strokeCap = StrokeCap.round;
+  final Paint _ping = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2;
+  final Paint _fill = Paint();
+  final Paint _stroke = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.5;
+  double? _shaderFor;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero);
+    final R = s.width / 2;
+    final sweep = reduce ? 0.0 : anim.value * 2 * math.pi;
 
     if (active && !reduce) {
-      // Шлейф луча: развёртка с затуханием назад.
-      final rect = Rect.fromCircle(center: c, radius: R - 3);
-      final shader = SweepGradient(
-        startAngle: 0,
-        endAngle: 2 * math.pi,
-        colors: [ink.withValues(alpha: 0), ink.withValues(alpha: 0), ink.withValues(alpha: 0.32), ink.withValues(alpha: 0)],
-        stops: const [0, 0.72, 0.995, 1],
-        transform: GradientRotation(sweep - math.pi / 2),
-      ).createShader(rect);
-      canvas.drawCircle(c, R - 3, Paint()..shader = shader);
-      final tip = c + Offset(math.cos(sweep - math.pi / 2), math.sin(sweep - math.pi / 2)) * (R - 3);
-      canvas.drawLine(c, tip, Paint()
-        ..color = ink
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round);
+      // Шлейф луча: развёртка с затуханием назад. Шейдер с центром в (0, 0) — крутим холст.
+      if (_shaderFor != R) {
+        _shaderFor = R;
+        _trail.shader = SweepGradient(
+          startAngle: 0,
+          endAngle: 2 * math.pi,
+          colors: [ink.withValues(alpha: 0), ink.withValues(alpha: 0), ink.withValues(alpha: 0.32), ink.withValues(alpha: 0)],
+          stops: const [0, 0.72, 0.995, 1],
+        ).createShader(Rect.fromCircle(center: Offset.zero, radius: R - 3));
+        _beam.color = ink;
+      }
+      canvas.save();
+      canvas.translate(c.dx, c.dy);
+      canvas.rotate(sweep - math.pi / 2);
+      canvas.drawCircle(Offset.zero, R - 3, _trail);
+      canvas.drawLine(Offset.zero, Offset(R - 3, 0), _beam);
+      canvas.restore();
     }
 
     for (final b in blips) {
@@ -677,29 +801,20 @@ class _SonarPainter extends CustomPainter {
       final p = c + Offset(math.cos(b.angle - math.pi / 2), math.sin(b.angle - math.pi / 2)) * (R * b.r);
       final scale = reduce ? 1.0 : (diff < 0.25 ? 1.25 - diff : 1.0);
       if (!reduce && diff < 0.9) {
-        canvas.drawCircle(p, 9 + diff * 18, Paint()
-          ..color = ink.withValues(alpha: (0.6 - diff * 0.66).clamp(0.0, 1.0))
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
+        _ping.color = ink.withValues(alpha: (0.6 - diff * 0.66).clamp(0.0, 1.0));
+        canvas.drawCircle(p, 9 + diff * 18, _ping);
       }
-      canvas.drawCircle(p, 10 * scale, Paint()..color = b.color.withValues(alpha: glow.clamp(0.22, 1.0)));
-      canvas.drawCircle(p, 10 * scale, Paint()
-        ..color = ink.withValues(alpha: glow.clamp(0.22, 1.0))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5);
+      final a = glow.clamp(0.22, 1.0);
+      _fill.color = b.color.withValues(alpha: a);
+      canvas.drawCircle(p, 10 * scale, _fill);
+      _stroke.color = ink.withValues(alpha: a);
+      canvas.drawCircle(p, 10 * scale, _stroke);
     }
-
-    // «ты» в центре.
-    canvas.drawCircle(c, 20, Paint()..color = ink);
-    final tp = TextPainter(
-      text: TextSpan(text: 'ты', style: VibinType.display(11, color: VibinPalette.butter)),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
   }
 
   @override
-  bool shouldRepaint(_SonarPainter old) => old.sweep != sweep || old.active != active || old.blips.length != blips.length;
+  bool shouldRepaint(_SonarSweepPainter old) =>
+      old.anim != anim || old.active != active || old.reduce != reduce || !identical(old.blips, blips) || old.ink != ink;
 }
 
 class _PersonRow extends StatelessWidget {
@@ -711,14 +826,14 @@ class _PersonRow extends StatelessWidget {
     final vc = context.vc;
     final c = card;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: VibinSpace.s),
       child: Semantics(
         button: true,
         label: '${c.displayName}, ${proximityTitle(c.proximity)}',
         child: GestureDetector(
           onTap: () => context.push(c.isLegendary ? '/legendary/${c.userId}' : '/person/${c.userId}'),
           child: Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(VibinSpace.s),
             decoration: BoxDecoration(
               color: vc.surface,
               borderRadius: BorderRadius.circular(VibinRadius.card),
@@ -734,23 +849,23 @@ class _PersonRow extends StatelessWidget {
                       child: Text(c.displayName,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(15, color: vc.text, weight: FontWeight.w800)),
                     ),
-                    const SizedBox(width: 6),
+                    const SizedBox(width: VibinSpace.xs),
                     Text('· ${proximityTitle(c.proximity)}', maxLines: 1, style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
                   ]),
-                  const SizedBox(height: 6),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
+                  const SizedBox(height: VibinSpace.xs),
+                  Wrap(spacing: VibinSpace.xs, runSpacing: VibinSpace.xs, children: [
                     for (final i in c.commonInterests.take(3))
                       InterestChip(label: i.name, fill: categoryColor(i.category)),
                   ]),
                 ]),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: VibinSpace.xs),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(99)),
+                padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: VibinSpace.xxs),
+                decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(VibinRadius.pill)),
                 child: Text(
                   c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount}',
-                  style: VibinType.display(12,
+                  style: VibinType.display(VibinScale.h6,
                       color: c.rarity == Rarity.common ? VibinColors.dark.text : const Color(0xFF16171D),
                       weight: FontWeight.w700),
                 ),
