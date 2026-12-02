@@ -62,12 +62,15 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: '/auth/reset', builder: (_, s) => ResetPasswordScreen(email: s.uri.queryParameters['email'] ?? '')),
       GoRoute(path: '/onboarding/profile', builder: (_, __) => const ProfileSetupScreen()),
       GoRoute(path: '/onboarding/location', builder: (_, __) => const LocationPermissionScreen()),
-      ShellRoute(
-        builder: (context, state, child) => _TabShell(location: state.matchedLocation, child: child),
-        routes: [
-          GoRoute(path: '/radar', builder: (_, __) => const RadarScreen()),
-          GoRoute(path: '/chats', builder: (_, __) => const ChatListScreen()),
-          GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+      // Вкладки — одна горизонтальная лента: свайп между ними и плавная прокрутка по тапу в таббаре.
+      // StatefulShellRoute сохраняет состояние каждой вкладки (позицию списков, загруженные данные).
+      StatefulShellRoute(
+        builder: (context, state, shell) => _TabShell(shell: shell),
+        navigatorContainerBuilder: (context, shell, children) => _SwipeTabs(shell: shell, children: children),
+        branches: [
+          StatefulShellBranch(routes: [GoRoute(path: '/radar', builder: (_, __) => const RadarScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/chats', builder: (_, __) => const ChatListScreen())]),
+          StatefulShellBranch(routes: [GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen())]),
         ],
       ),
       GoRoute(path: '/radar/map', builder: (_, __) => const MapScreen()),
@@ -83,18 +86,97 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 class _TabShell extends ConsumerWidget {
-  final String location;
-  final Widget child;
-  const _TabShell({required this.location, required this.child});
+  final StatefulNavigationShell shell;
+  const _TabShell({required this.shell});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final index = location.startsWith('/chats') ? 1 : location.startsWith('/profile') ? 2 : 0;
     return Scaffold(
       extendBody: true,
-      body: Stack(children: [child, const Positioned.fill(child: GrainOverlay())]),
-      bottomNavigationBar: VibinTabBar(index: index, unreadChats: ref.watch(totalUnreadProvider)),
+      body: Stack(children: [shell, const Positioned.fill(child: GrainOverlay())]),
+      bottomNavigationBar: VibinTabBar(
+        index: shell.currentIndex,
+        unreadChats: ref.watch(totalUnreadProvider),
+        // Повторный тап по активной вкладке возвращает её к корню.
+        onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+      ),
     );
+  }
+}
+
+/// Лента вкладок: PageView с навигаторами веток. Свайп меняет вкладку,
+/// а смена вкладки из таббара прокручивает ленту — без «въезда» нового экрана.
+class _SwipeTabs extends StatefulWidget {
+  final StatefulNavigationShell shell;
+  final List<Widget> children;
+  const _SwipeTabs({required this.shell, required this.children});
+
+  @override
+  State<_SwipeTabs> createState() => _SwipeTabsState();
+}
+
+class _SwipeTabsState extends State<_SwipeTabs> {
+  late final PageController _pc = PageController(initialPage: widget.shell.currentIndex);
+  bool _fromSwipe = false;
+  bool _animating = false; // прокрутка по тапу: промежуточные страницы не переключают ветку
+
+  @override
+  void didUpdateWidget(covariant _SwipeTabs old) {
+    super.didUpdateWidget(old);
+    final target = widget.shell.currentIndex;
+    if (_fromSwipe) {
+      _fromSwipe = false;
+      return;
+    }
+    if (_pc.hasClients && (_pc.page ?? target.toDouble()).round() != target) {
+      final reduce = MediaQuery.of(context).disableAnimations;
+      if (reduce) {
+        _pc.jumpToPage(target);
+      } else {
+        _animating = true;
+        _pc
+            .animateToPage(target, duration: const Duration(milliseconds: 320), curve: VibinMotion.easeOut)
+            .whenComplete(() => _animating = false);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PageView(
+        controller: _pc,
+        physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
+        onPageChanged: (i) {
+          if (_animating || i == widget.shell.currentIndex) return;
+          _fromSwipe = true;
+          widget.shell.goBranch(i);
+        },
+        children: [for (final c in widget.children) _KeepAlive(child: c)],
+      );
+}
+
+class _KeepAlive extends StatefulWidget {
+  final Widget child;
+  const _KeepAlive({required this.child});
+
+  @override
+  State<_KeepAlive> createState() => _KeepAliveState();
+}
+
+class _KeepAliveState extends State<_KeepAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    // Каждая вкладка — отдельный слой отрисовки: при свайпе соседняя не перерисовывается.
+    return RepaintBoundary(child: widget.child);
   }
 }
 

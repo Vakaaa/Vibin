@@ -101,15 +101,18 @@ class _TiltCardState extends State<TiltCard> {
     final ry = reduce ? 0.0 : _ry + _gy;
     return LayoutBuilder(builder: (context, box) {
       final size = Size(box.maxWidth.isFinite ? box.maxWidth : 300, box.maxHeight.isFinite ? box.maxHeight : 300);
-      return GestureDetector(
-        onTap: widget.onTap,
-        onPanDown: (d) => setState(() {
+      // Listener, а не pan-жест: наклон «подглядывает» за пальцем, не участвуя в арене жестов,
+      // поэтому прокрутка списков и свайп между вкладками всегда работают.
+      return Listener(
+        onPointerDown: (e) => setState(() {
           _pressed = true;
-          _move(d.localPosition, size);
+          _move(e.localPosition, size);
         }),
-        onPanUpdate: (d) => _move(d.localPosition, size),
-        onPanEnd: (_) => _reset(),
-        onPanCancel: _reset,
+        onPointerMove: (e) => _move(e.localPosition, size),
+        onPointerUp: (_) => _reset(),
+        onPointerCancel: (_) => _reset(),
+        child: GestureDetector(
+        onTap: widget.onTap,
         child: TweenAnimationBuilder<Offset>(
           tween: Tween(end: Offset(rx, ry)),
           duration: VibinMotion.tilt,
@@ -158,6 +161,7 @@ class _TiltCardState extends State<TiltCard> {
             );
           },
           child: widget.child,
+        ),
         ),
       );
     });

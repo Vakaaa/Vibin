@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:go_router/go_router.dart';
+import 'package:flutter/services.dart';
 
 import '../api/api_error.dart';
 import '../config.dart';
@@ -300,60 +300,82 @@ void showError(BuildContext context, Object e) {
 }
 
 /// Нижний таббар: Радар · Чаты · Профиль (карта открывается из радара).
+/// Тёмный кружок активной вкладки плавно переезжает между пунктами.
 class VibinTabBar extends StatelessWidget {
   final int index;
   final int unreadChats;
-  const VibinTabBar({super.key, required this.index, this.unreadChats = 0});
+  final ValueChanged<int> onTap;
+  const VibinTabBar({super.key, required this.index, required this.onTap, this.unreadChats = 0});
 
-  static const _routes = ['/radar', '/chats', '/profile'];
   static const _labels = ['Радар', 'Чаты', 'Профиль'];
   static const _icons = [Icons.radar_rounded, Icons.chat_bubble_outline_rounded, Icons.person_outline_rounded];
+  static const _ink = Color(0xFF16171D);
 
   @override
   Widget build(BuildContext context) {
     final vc = context.vc;
+    final reduce = MediaQuery.of(context).disableAnimations;
+    final slide = reduce ? Duration.zero : const Duration(milliseconds: 320);
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Container(
         // Фиксированная высота: bottomNavigationBar даёт свободную высоту,
-        // и без неё Center внутри растягивал таббар на весь экран.
+        // и без неё таббар растягивался на весь экран.
         height: 68,
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: vc.navBg,
           borderRadius: BorderRadius.circular(VibinRadius.pill),
-          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 18, offset: const Offset(0, 6))],
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))],
         ),
-        child: Row(
-          children: List.generate(3, (i) {
-            final active = i == index;
-            return Expanded(
-              child: Semantics(
-                button: true,
-                selected: active,
-                label: _labels[i],
-                child: GestureDetector(
-                  onTap: () => context.go(_routes[i]),
-                  behavior: HitTestBehavior.opaque,
-                  child: Center(
-                    child: Stack(clipBehavior: Clip.none, children: [
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: VibinMotion.easeOut,
-                        width: 56,
-                        height: 56,
-                        decoration: BoxDecoration(shape: BoxShape.circle, color: active ? const Color(0xFF16171D) : Colors.transparent),
-                        child: Icon(_icons[i], color: active ? vc.signal : const Color(0xFF16171D)),
-                      ),
-                      if (i == 1 && unreadChats > 0 && !active) Positioned(top: 4, right: 4, child: CountBadge(unreadChats)),
-                    ]),
+        child: Stack(children: [
+          // Бегунок под активной вкладкой.
+          AnimatedAlign(
+            duration: slide,
+            curve: VibinMotion.easeOut,
+            alignment: Alignment(-1 + index.toDouble(), 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / 3,
+              child: Center(
+                child: Container(width: 56, height: 56, decoration: const BoxDecoration(shape: BoxShape.circle, color: _ink)),
+              ),
+            ),
+          ),
+          Row(
+            children: List.generate(3, (i) {
+              final active = i == index;
+              return Expanded(
+                child: Semantics(
+                  button: true,
+                  selected: active,
+                  label: _labels[i],
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onTap(i);
+                    },
+                    child: Center(
+                      child: Stack(clipBehavior: Clip.none, children: [
+                        SizedBox(
+                          width: 56,
+                          height: 56,
+                          child: TweenAnimationBuilder<Color?>(
+                            tween: ColorTween(end: active ? vc.signal : _ink),
+                            duration: slide,
+                            builder: (_, c, __) => Icon(_icons[i], color: c),
+                          ),
+                        ),
+                        if (i == 1 && unreadChats > 0 && !active) Positioned(top: 4, right: 4, child: CountBadge(unreadChats)),
+                      ]),
+                    ),
                   ),
                 ),
-              ),
-            );
-          }),
-        ),
+              );
+            }),
+          ),
+        ]),
       ),
     );
   }
