@@ -1,0 +1,96 @@
+# Тестовый стенд Vibin для внешних тестов (один сервер, Docker).
+# Запуск из папки deploy/:  docker compose up -d --build
+# Наружу открыт только Caddy (80/443). База, API и Mailpit доступны только внутри сети Docker.
+name: vibin-staging
+
+x-api-env: &api-env
+  NODE_ENV: production
+  HOST: 0.0.0.0
+  PORT: 3000
+  DOCS_ENABLED: "false"
+  DATABASE_URL: postgresql://vibin:${DB_PASSWORD:?}@db:5432/vibin
+  AUTH_SECRET: ${AUTH_SECRET:?}
+  PUBLIC_BASE_URL: https://${PUBLIC_HOST:?}
+  AVATAR_DIRECTORY: /app/uploads
+  # Push не настроен (нужен Firebase). local в production запрещён.
+  PUSH_PROVIDER: disabled
+  # Письма с кодами уходят во внутренний Mailpit, смотреть: https://mail.${PUBLIC_HOST}
+  SMTP_HOST: mailpit
+  SMTP_PORT: 1025
+  MAIL_FROM: Vibin <noreply@${PUBLIC_HOST}>
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: vibin
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+      POSTGRES_DB: vibin
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibin -d vibin"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    restart: unless-stopped
+
+  migrate:
+    build: ..
+    environment:
+      <<: *api-env
+      MAIL_WORKER_ENABLED: "false"
+      NOTIFICATION_WORKER_ENABLED: "false"
+    command: ["node", "dist/database/migrate.js", "run"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ..
+    environment:
+      <<: *api-env
+    depends_on:
+      mailpit:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    volumes:
+      - avatars:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:?}
+      MAIL_UI_USER: ${MAIL_UI_USER:?}
+      MAIL_UI_HASH: ${MAIL_UI_HASH:?}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  avatars:
+  caddy-data:
+  caddy-config:
