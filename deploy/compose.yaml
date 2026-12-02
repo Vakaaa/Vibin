@@ -1,6 +1,10 @@
-# Тестовый стенд Vibin для внешних тестов (один сервер, Docker).
+# Тестовый стенд Vibin для внешних тестов.
+# Встаёт ЗА уже работающий на сервере Caddy (другие проекты не трогает):
+#   * свой Caddy не запускается, порты 80/443 не занимаются, наружу ничего не публикуется;
+#   * api и mailpit подключаются к Docker-сети существующего Caddy (EDGE_NETWORK)
+#     под уникальными именами vibin-api / vibin-mail;
+#   * в Caddyfile существующего Caddy добавляется блок из Caddyfile.snippet.
 # Запуск из папки deploy/:  docker compose up -d --build
-# Наружу открыт только Caddy (80/443). База, API и Mailpit доступны только внутри сети Docker.
 name: vibin-staging
 
 x-api-env: &api-env
@@ -14,7 +18,7 @@ x-api-env: &api-env
   AVATAR_DIRECTORY: /app/uploads
   # Push не настроен (нужен Firebase). local в production запрещён.
   PUSH_PROVIDER: disabled
-  # Письма с кодами уходят во внутренний Mailpit, смотреть: https://mail.${PUBLIC_HOST}
+  # Письма с кодами уходят во внутренний Mailpit (веб-интерфейс: https://${MAIL_HOST}).
   SMTP_HOST: mailpit
   SMTP_PORT: 1025
   MAIL_FROM: Vibin <noreply@${PUBLIC_HOST}>
@@ -28,6 +32,7 @@ services:
       POSTGRES_DB: vibin
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vibin -d vibin"]
       interval: 3s
@@ -37,6 +42,10 @@ services:
 
   mailpit:
     image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    networks:
+      internal: {}
+      edge:
+        aliases: [vibin-mail]
     restart: unless-stopped
 
   migrate:
@@ -46,6 +55,7 @@ services:
       MAIL_WORKER_ENABLED: "false"
       NOTIFICATION_WORKER_ENABLED: "false"
     command: ["node", "dist/database/migrate.js", "run"]
+    networks: [internal]
     depends_on:
       db:
         condition: service_healthy
@@ -62,6 +72,10 @@ services:
     init: true
     volumes:
       - avatars:/app/uploads
+    networks:
+      internal: {}
+      edge:
+        aliases: [vibin-api]
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
@@ -70,27 +84,13 @@ services:
       start_period: 15s
     restart: unless-stopped
 
-  caddy:
-    image: caddy:2
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    environment:
-      PUBLIC_HOST: ${PUBLIC_HOST:?}
-      MAIL_UI_USER: ${MAIL_UI_USER:?}
-      MAIL_UI_HASH: ${MAIL_UI_HASH:?}
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      api:
-        condition: service_healthy
-    restart: unless-stopped
+networks:
+  internal: {}
+  # Сеть существующего Caddy (узнать: docker inspect <caddy> --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}')
+  edge:
+    external: true
+    name: ${EDGE_NETWORK:?}
 
 volumes:
   postgres-data:
   avatars:
-  caddy-data:
-  caddy-config:

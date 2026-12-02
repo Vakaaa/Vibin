@@ -1,0 +1,17 @@
+# Добавить в конец Caddyfile существующего Caddy, заменив <IP> на IP сервера через дефисы
+# (например, 65-21-10-20) и <HASH> на bcrypt-хеш пароля Mailpit.
+# HTTPS для этих адресов Caddy получит сам (Let's Encrypt).
+
+vibin.<IP>.sslip.io {
+	encode zstd gzip
+	# REST /api/v1, /health, аватары и Socket.IO (WebSocket проксируется автоматически)
+	reverse_proxy vibin-api:3000
+}
+
+# Коды подтверждения почты для тестировщиков — только по логину/паролю.
+vibin-mail.<IP>.sslip.io {
+	basic_auth {
+		vibin <HASH>
+	}
+	reverse_proxy vibin-mail:8025
+}

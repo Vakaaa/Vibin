@@ -1,55 +1,57 @@
-# Тестовый стенд Vibin на своём сервере
+# Тестовый стенд Vibin на сервере с другими проектами
 
-Один сервер (проверено под Ubuntu 24.04, Hetzner, 4 ГБ RAM) с Docker: PostgreSQL + PostGIS, миграции, API, Mailpit и Caddy с автоматическим HTTPS.
-Домен не нужен: адрес вида `203-0-113-5.sslip.io` указывает на IP сервера, и Let's Encrypt выдаёт на него сертификат.
+Стенд встаёт **за уже работающий Caddy** сервера и не трогает остальные проекты:
+свой прокси не запускается, порты 80/443 и firewall не меняются, наружу ничего не публикуется.
+Внутри: PostgreSQL + PostGIS, миграции, API (`NODE_ENV=production`), Mailpit для кодов подтверждения.
 
-Это **тестовый стенд**, не production-запуск: почта не уходит наружу (коды смотрим в Mailpit), push выключен, бэкапы — вручную.
+Это **тестовый стенд**: почта не уходит наружу (коды смотрим в Mailpit), push выключен, бэкапы — вручную.
 
-## 1. Подготовка сервера (один раз)
+## 1. Узнать сеть и Caddyfile существующего Caddy
 
 ```bash
-ssh root@<IP>
-apt update && apt -y upgrade
-curl -fsSL https://get.docker.com | sh
-ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp && ufw allow 443/udp && ufw --force enable
+CADDY=cosmo_caddy   # имя контейнера Caddy
+docker inspect $CADDY --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'
+docker inspect $CADDY --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
 ```
 
-Если в Hetzner Cloud включён свой Firewall — открыть там те же порты 22, 80, 443.
+Первая команда — имя сети (пойдёт в `EDGE_NETWORK`). Вторая — где лежит Caddyfile на сервере (строка `... -> /etc/caddy/Caddyfile`).
 
 ## 2. Код и настройки
 
 ```bash
-git clone https://github.com/Vakaaa/Vibin.git /opt/vibin
+git clone -b deploy/staging https://github.com/Vakaaa/Vibin.git /opt/vibin   # после мёржа: без -b
 cd /opt/vibin/deploy
 cp .env.example .env
-
-IP=$(curl -4 -s https://ifconfig.me)
-sed -i "s|^PUBLIC_HOST=.*|PUBLIC_HOST=$(echo $IP | tr . -).sslip.io|" .env
+IPD=$(curl -4 -s https://ifconfig.me | tr . -)
+sed -i "s|^PUBLIC_HOST=.*|PUBLIC_HOST=vibin.$IPD.sslip.io|" .env
+sed -i "s|^MAIL_HOST=.*|MAIL_HOST=vibin-mail.$IPD.sslip.io|" .env
+sed -i "s|^EDGE_NETWORK=.*|EDGE_NETWORK=<имя сети из шага 1>|" .env
 sed -i "s|^DB_PASSWORD=.*|DB_PASSWORD=$(openssl rand -hex 24)|" .env
 sed -i "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -hex 32)|" .env
-HASH=$(docker run --rm caddy:2 caddy hash-password --plaintext 'ПРИДУМАЙ_ПАРОЛЬ')
-sed -i "s|^MAIL_UI_HASH=.*|MAIL_UI_HASH='$HASH'|" .env
 chmod 600 .env
-cat .env | grep PUBLIC_HOST
+docker compose up -d --build
 ```
 
-## 3. Запуск
+Первая сборка — 3–5 минут.
+
+## 3. Подключить к Caddy
+
+1. Хеш пароля для Mailpit: `docker exec cosmo_caddy caddy hash-password --plaintext 'ПАРОЛЬ'`.
+2. Сделать копию Caddyfile существующего Caddy, затем добавить в конец блок из `deploy/Caddyfile.snippet`, подставив `<IP>` (через дефисы) и `<HASH>`.
+3. Проверить и перезагрузить без остановки других сайтов:
 
 ```bash
-docker compose up -d --build
-docker compose ps
-curl https://$(grep ^PUBLIC_HOST= .env | cut -d= -f2)/health/ready
+docker exec cosmo_caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker exec cosmo_caddy caddy reload  --config /etc/caddy/Caddyfile --adapter caddyfile
+curl https://vibin.$IPD.sslip.io/health/ready
 ```
 
-Ожидаемый ответ: `{"status":"ok","checks":{"database":"up","postgis":"up","migrations":"up"}}`. Первый запуск со сборкой занимает 3–5 минут; сертификат выдаётся при первом обращении.
+Ожидаемый ответ: `{"status":"ok","checks":{"database":"up","postgis":"up","migrations":"up"}}`.
 
 | Что | Адрес |
 |---|---|
-| API для приложения | `https://<PUBLIC_HOST>` → `flutter run --dart-define=API_ORIGIN=https://<PUBLIC_HOST>` |
-| Коды подтверждения почты | `https://mail.<PUBLIC_HOST>` (логин `vibin`, пароль из шага 2) |
-| Здоровье | `https://<PUBLIC_HOST>/health/ready` |
-
-Swagger (`/docs`) в production-режиме выключен самим backend — пользоваться `docs/api/openapi.json` из репозитория.
+| API для приложения | `https://vibin.<IP>.sslip.io` → `flutter run --dart-define=API_ORIGIN=https://vibin.<IP>.sslip.io` |
+| Коды подтверждения | `https://vibin-mail.<IP>.sslip.io` (логин `vibin`) |
 
 ## 4. Обновление
 
@@ -57,18 +59,16 @@ Swagger (`/docs`) в production-режиме выключен самим backend
 /opt/vibin/deploy/update.sh
 ```
 
-Скрипт делает `git pull`, пересобирает контейнеры (миграции применяются сами) и проверяет `/health/ready`.
-
-## Полезное
+## Полностью удалить стенд
 
 ```bash
-docker compose logs -f api                                   # логи API
-docker compose exec db pg_dump -U vibin vibin > backup.sql   # ручной бэкап базы
-docker compose down                                          # остановить (данные сохраняются в volumes)
+cd /opt/vibin/deploy && docker compose down -v --rmi local   # контейнеры, тома (база, аватары), образы Vibin
+cd / && rm -rf /opt/vibin
 ```
+
+Затем убрать два блока `vibin…sslip.io` из Caddyfile и сделать `caddy reload`. Другие проекты не затрагиваются.
 
 ## Ограничения стенда
 
-- Лимит авторизации считается по IP. Пока backend не доверяет заголовку `X-Forwarded-For` от Caddy, все пользователи стенда делят один лимит **60 запросов входа/регистрации за 15 минут**. Нужна правка backend (см. `apps/mobile/BACKEND_REQUESTS.md`).
-- Push выключен (`PUSH_PROVIDER=disabled`): приложение получает события через Socket.IO, пока открыто.
-- Аватары и база — в Docker volumes этого сервера.
+- За прокси backend видит у всех один IP: лимит входа/регистрации **60 запросов / 15 минут общий** на всех тестировщиков, пока backend не включит `trust proxy` (см. `apps/mobile/BACKEND_REQUESTS.md`, п. 11).
+- Push выключен: события приходят через Socket.IO, пока приложение открыто.
