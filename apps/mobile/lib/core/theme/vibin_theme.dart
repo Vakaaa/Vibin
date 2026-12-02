@@ -128,14 +128,26 @@ class VibinMotion {
 /// Типографика: Unbounded — заголовки и цифры, Manrope — интерфейс,
 /// Caveat — маркерные пометки, PT Serif — газета, Rubik Mono One — штампы.
 class VibinType {
-  static TextStyle display(double size, {Color? color, FontWeight weight = FontWeight.w900}) =>
-      GoogleFonts.unbounded(fontSize: size, fontWeight: weight, color: color, letterSpacing: -size * 0.035, height: 1.05);
+  /// Масштаб крупной типографики под ширину экрана (база — 390 pt, iPhone 14/15/16).
+  /// Выставляется в MaterialApp.builder через [VibinType.adaptTo]. Мелкий текст не масштабируем:
+  /// за него отвечает системный размер шрифта (ограничен в app.dart).
+  static double scale = 1.0;
+
+  static void adaptTo(Size screen) {
+    final shortest = screen.shortestSide;
+    scale = (shortest / 390).clamp(0.86, 1.05);
+  }
+
+  static TextStyle display(double size, {Color? color, FontWeight weight = FontWeight.w900}) {
+    final s = size >= 18 ? size * scale : size;
+    return GoogleFonts.unbounded(fontSize: s, fontWeight: weight, color: color, letterSpacing: -s * 0.035, height: 1.05);
+  }
 
   static TextStyle ui(double size, {Color? color, FontWeight weight = FontWeight.w600}) =>
       GoogleFonts.manrope(fontSize: size, fontWeight: weight, color: color, height: 1.4);
 
   static TextStyle hand(double size, {Color? color}) =>
-      GoogleFonts.caveat(fontSize: size, fontWeight: FontWeight.w700, color: color, height: 1.05);
+      GoogleFonts.caveat(fontSize: size >= 20 ? size * scale : size, fontWeight: FontWeight.w700, color: color, height: 1.05);
 
   static TextStyle news(double size, {Color? color, bool italic = false, FontWeight weight = FontWeight.w700}) =>
       GoogleFonts.ptSerif(

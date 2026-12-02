@@ -123,5 +123,17 @@ class VibinApp extends ConsumerWidget {
         darkTheme: buildVibinTheme(Brightness.dark),
         themeMode: ref.watch(themeModeProvider),
         routerConfig: ref.watch(routerProvider),
+        // Адаптация под разные телефоны:
+        // * крупная типографика масштабируется по ширине экрана (VibinType.scale);
+        // * системный размер шрифта учитываем, но ограничиваем 0.9–1.2,
+        //   чтобы коллажи и карточки не разваливались на «очень крупном» тексте.
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          VibinType.adaptTo(mq.size);
+          return MediaQuery(
+            data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2)),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       );
 }
