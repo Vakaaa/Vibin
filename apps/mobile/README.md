@@ -51,7 +51,13 @@ flutter run --dart-define=API_ORIGIN=https://vibin.5-223-55-57.sslip.io
 ```
 
 Для http в разработке — `NSAppTransportSecurity` → `NSAllowsLocalNetworking = YES`.
-`ios/Podfile`: `platform :ios, '13.0'` или выше.
+`ios/Podfile`: `platform :ios, '15.0'` или выше (MapLibre 0.28+ — `15.5`), тот же Deployment Target в Xcode.
+Для `flutter run --profile` добавь в `ios/Flutter/Release.xcconfig`:
+`#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"`.
+
+Карта — MapLibre (векторная, 2.5D: наклон 50°, поворот 45°, объёмные здания), стиль в
+`lib/features/radar/map_style.dart`, тайлы и шрифты — OpenFreeMap (без ключа), данные © OpenStreetMap.
+После добавления/обновления плагина: `cd ios && pod install --repo-update`.
 
 ## Как устроено
 
