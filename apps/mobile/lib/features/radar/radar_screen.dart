@@ -251,8 +251,9 @@ class _Hero extends StatelessWidget {
     final stack = state.cards.take(2).toList();
     final rest = math.max(0, n - stack.length);
 
-    return SizedBox(
-      height: 172,
+    // Минимум 172, но растёт по содержимому (крупный системный шрифт, узкие экраны).
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 172),
       child: TiltCard(
         maxTilt: 8,
         child: Container(
@@ -275,7 +276,7 @@ class _Hero extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
-                  const Spacer(),
+                  const SizedBox(height: 16),
                   Row(children: [
                     if (active && stack.isNotEmpty)
                       DepthLayer(
@@ -457,7 +458,13 @@ class _Bento extends StatelessWidget {
                 rotation: -2.5,
                 tape: false,
                 padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                // Текст вырезки целиком ужимается под высоту плитки, а не вылезает за неё.
+                child: LayoutBuilder(builder: (context, box) => FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                width: box.maxWidth,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Container(
                     padding: const EdgeInsets.only(bottom: 4),
                     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: VibinPalette.newsInk, width: 2))),
@@ -466,17 +473,16 @@ class _Bento extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text('Ты здесь не один.',
                       maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.news(17, color: VibinPalette.newsInk)),
-                  // Flexible: на 375 pt текст не влезает в половину бенто по высоте.
-                  Flexible(
-                    child: Text(
+                  Text(
                       state.active
                           ? '${state.matchingUsersCount} ${_plural(state.matchingUsersCount, 'человек', 'человека', 'человек')} с твоим вайбом в радиусе ${state.radiusMeters >= 1000 ? '1 км' : '${state.radiusMeters} м'}'
                           : 'Включи радар — и узнаешь, кто рядом',
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: VibinType.news(11, italic: true, weight: FontWeight.w400, color: const Color(0xFF3A3A3A))),
-                  ),
                 ]),
+                ),
+                )),
               ),
             ),
           ]),
