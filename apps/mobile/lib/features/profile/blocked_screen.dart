@@ -115,12 +115,12 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                   label: 'Назад',
                   onTap: () => context.canPop() ? context.pop() : context.go('/profile'),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: VibinSpace.s),
                 Expanded(
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text('Заблокированные', style: VibinType.display(22, color: vc.text, weight: FontWeight.w700)),
+                    child: Text('Заблокированные', style: VibinType.display(VibinScale.h4, color: vc.text, weight: FontWeight.w700)),
                   ),
                 ),
               ]),
@@ -151,7 +151,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                                 itemBuilder: (_, i) {
                                   final u = _items[i];
                                   return Container(
-                                    padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+                                    padding: const EdgeInsets.all(VibinSpace.s),
                                     decoration: BoxDecoration(
                                       color: vc.surface,
                                       borderRadius: BorderRadius.circular(VibinRadius.card),

@@ -65,7 +65,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       // Список перевёрнут: верх истории — это maxScrollExtent.
       if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 200) _loadOlder();
     });
-    _input.addListener(() => setState(() {}));
     _load();
   }
 
@@ -429,7 +428,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final other = conv.otherUser;
     final name = other.isDeleted ? 'Удалённый аккаунт' : other.displayName;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 10),
+      padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.s, VibinSpace.xs, VibinSpace.s),
       child: Row(children: [
         RoundIconButton(
           icon: Icons.arrow_back_rounded,
@@ -441,7 +440,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(16, color: vc.text, weight: FontWeight.w700)),
+            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h5, color: vc.text, weight: FontWeight.w700)),
             if (_iBlocked)
               Text('заблокирован', style: VibinType.ui(13, color: vc.muted, weight: FontWeight.w700))
             else if (!conv.sendingAllowed)
@@ -471,14 +470,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final msgs = _store.ordered;
     // Перевёрнутый список: index 0 — самое новое внизу.
     final reversed = msgs.reversed.toList();
+    // Стабильные ключи: clientMessageId не меняется при подтверждении сервером,
+    // поэтому пузырь не пересоздаётся, а при вставке нового сообщения строки не «переезжают».
+    final indexByKey = <String, int>{
+      for (var j = 0; j < reversed.length; j++) reversed[j].clientMessageId: j + 1,
+    };
     final header = <Widget>[
       Center(
         child: Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 12),
+          padding: const EdgeInsets.only(top: VibinSpace.xs, bottom: VibinSpace.s),
           child: Clipping(
             seed: 7,
             rotation: -2,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.s, VibinSpace.m, VibinSpace.s),
             child: Column(children: [
               Text('ВЫ ПОЗНАКОМИЛИСЬ · ${DateFormat('d MMMM', 'ru').format(conv.createdAt)}',
                   textAlign: TextAlign.center,
@@ -495,6 +499,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       reverse: true,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       itemCount: reversed.length + 2,
+      findChildIndexCallback: (key) => key is ValueKey<String> ? indexByKey[key.value] : null,
       itemBuilder: (_, i) {
         if (i == 0) return _meetingCard();
         if (i == reversed.length + 1) {
@@ -505,6 +510,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         final m = reversed[i - 1];
         final mine = m.senderUserId == _myId;
         return _Bubble(
+          key: ValueKey<String>(m.clientMessageId),
           message: m,
           mine: mine,
           onLongPress: () => _messageActions(m),
@@ -522,12 +528,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (!_metLoaded || _store.isEmpty) return const SizedBox(height: 4);
     final vc = context.vc;
     return Padding(
-      padding: const EdgeInsets.only(top: 10, bottom: 4),
+      padding: const EdgeInsets.only(top: VibinSpace.s, bottom: VibinSpace.xxs),
       child: PastelCard(
         color: VibinPalette.peach,
         child: _met == null
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Встретились вживую?', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(19, color: vc.onPastel)),
+                Text('Встретились вживую?', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h5, color: vc.onPastel)),
                 const SizedBox(height: 4),
                 Text('Отметку видишь только ты.', style: VibinType.ui(13, color: vc.onPastel)),
                 const SizedBox(height: 12),
@@ -542,7 +548,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             : Row(children: [
                 Expanded(
                   child: Text(_met! ? 'Вы встретились вживую' : 'Пока не встречались',
-                      style: VibinType.display(16, color: vc.onPastel, weight: FontWeight.w700)),
+                      style: VibinType.display(VibinScale.h5, color: vc.onPastel, weight: FontWeight.w700)),
                 ),
                 TextButton(
                   onPressed: () => _setMet(!_met!),
@@ -570,16 +576,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       );
     }
     const ice = ['Привет! Что слушаешь сейчас?', 'Что посоветуешь посмотреть?', 'Где тут лучший кофе?'];
-    final canSend = _input.text.trim().isNotEmpty;
+    // Набор текста перестраивает только подсказки и кнопку отправки, а не весь экран со списком.
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      if (_input.text.isEmpty)
-        SizedBox(
+      ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _input,
+        builder: (context, value, child) => value.text.isEmpty ? child! : const SizedBox.shrink(),
+        child: SizedBox(
           height: 48,
           child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m),
             scrollDirection: Axis.horizontal,
             itemCount: ice.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: VibinSpace.xs),
             itemBuilder: (_, i) => ActionChip(
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               label: Text(ice[i], maxLines: 1, style: VibinType.ui(13, color: vc.text, weight: FontWeight.w700)),
@@ -593,8 +601,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ),
           ),
         ),
+      ),
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.xs, VibinSpace.m, VibinSpace.m),
         child: Row(children: [
           Expanded(
             child: TextField(
@@ -608,23 +617,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onSubmitted: (_) => _send(),
             ),
           ),
-          const SizedBox(width: 8),
-          Semantics(
-            button: true,
-            label: 'Отправить',
-            child: GestureDetector(
-              onTap: canSend ? () => _send() : null,
-              child: AnimatedOpacity(
-                opacity: canSend ? 1 : 0.5,
-                duration: const Duration(milliseconds: 150),
-                child: Container(
-                  width: 52,
-                  height: 52,
-                  decoration: const BoxDecoration(color: VibinPalette.butter, shape: BoxShape.circle),
-                  child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF16171D)),
-                ),
-              ),
+          const SizedBox(width: VibinSpace.xs),
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _input,
+            child: Container(
+              width: 52,
+              height: 52,
+              decoration: const BoxDecoration(color: VibinPalette.butter, shape: BoxShape.circle),
+              child: const Icon(Icons.arrow_forward_rounded, color: Color(0xFF16171D)),
             ),
+            builder: (context, value, child) {
+              final canSend = value.text.trim().isNotEmpty;
+              return Semantics(
+                button: true,
+                label: 'Отправить',
+                child: GestureDetector(
+                  onTap: canSend ? () => _send() : null,
+                  child: AnimatedOpacity(
+                    opacity: canSend ? 1 : 0.5,
+                    duration: const Duration(milliseconds: 150),
+                    child: child,
+                  ),
+                ),
+              );
+            },
           ),
         ]),
       ),
@@ -663,6 +679,7 @@ class _Bubble extends StatelessWidget {
   final VoidCallback? onRetry;
   final Color surface, line, text, muted;
   const _Bubble({
+    super.key,
     required this.message,
     required this.mine,
     required this.onLongPress,
@@ -685,21 +702,23 @@ class _Bubble extends StatelessWidget {
         child: GestureDetector(
           onLongPress: onLongPress,
           child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
+            // sizeOf: пузыри не перестраиваются на каждый кадр анимации клавиатуры (viewInsets).
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.78),
             child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
               AnimatedOpacity(
                 opacity: message.pending ? 0.6 : 1,
                 duration: const Duration(milliseconds: 200),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m, vertical: VibinSpace.s),
                   decoration: BoxDecoration(
                     color: mine ? VibinPalette.lavender : surface,
                     border: mine ? null : Border.all(color: line, width: 2),
+                    // Единая система: карточный радиус, «хвост» — малый.
                     borderRadius: BorderRadius.only(
-                      topLeft: const Radius.circular(22),
-                      topRight: const Radius.circular(22),
-                      bottomLeft: Radius.circular(mine ? 22 : 6),
-                      bottomRight: Radius.circular(mine ? 6 : 22),
+                      topLeft: const Radius.circular(VibinRadius.card),
+                      topRight: const Radius.circular(VibinRadius.card),
+                      bottomLeft: Radius.circular(mine ? VibinRadius.card : VibinRadius.small),
+                      bottomRight: Radius.circular(mine ? VibinRadius.small : VibinRadius.card),
                     ),
                   ),
                   // Обычный текст, без интерпретации разметки.
@@ -766,7 +785,7 @@ class _ReportSheetState extends State<_ReportSheet> {
         padding: const EdgeInsets.all(20),
         child: SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Пожаловаться', style: VibinType.display(20, color: vc.text)),
+          Text('Пожаловаться', style: VibinType.display(VibinScale.h4, color: vc.text)),
           const SizedBox(height: 12),
           RadioGroupFallback(
             values: ReportReason.values,
@@ -815,7 +834,7 @@ class RadioGroupFallback<T> extends StatelessWidget {
           .map((v) => InkWell(
                 onTap: () => onChanged(v),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  padding: const EdgeInsets.symmetric(vertical: VibinSpace.s),
                   child: Row(children: [
                     Icon(v == selected ? Icons.radio_button_checked_rounded : Icons.radio_button_off_rounded,
                         color: v == selected ? VibinPalette.lavender : vc.muted),

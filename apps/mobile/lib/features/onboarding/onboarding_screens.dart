@@ -36,12 +36,12 @@ class _StepHeader extends StatelessWidget {
               children: List.generate(3, (i) {
                 final n = i + 1;
                 return Container(
-                  margin: const EdgeInsets.only(left: 6),
+                  margin: const EdgeInsets.only(left: VibinSpace.xs),
                   width: n == step ? 28 : 8,
                   height: 8,
                   decoration: BoxDecoration(
                     color: n <= step ? context.vc.signal : context.vc.line2,
-                    borderRadius: BorderRadius.circular(99),
+                    borderRadius: BorderRadius.circular(VibinRadius.pill),
                   ),
                 );
               }),
@@ -147,11 +147,6 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     final catalog = ref.watch(interestsCatalogProvider);
 
     final n = _selected.length;
-    final ctaLabel = !_nameOk
-        ? 'Напиши, как тебя зовут'
-        : n == 0
-            ? 'Выбери хотя бы один интерес'
-            : 'Дальше · выбрано $n';
 
     return Scaffold(
       body: Stack(children: [
@@ -169,29 +164,27 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                       FittedBox(
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
-                        child: Text('Что тебе\nпо кайфу?', style: VibinType.display(32, color: vc.text)),
+                        child: Text('Что тебе\nпо кайфу?', style: VibinType.display(VibinScale.h2, color: vc.text)),
                       ),
                       const SizedBox(height: 8),
                       HandNote('выбери хотя бы 1 — по ним найдём своих', size: 20, color: vc.muted, rotation: -2),
-                      const SizedBox(height: 22),
+                      const SizedBox(height: VibinSpace.xl),
                       _label(context, 'КАК ТЕБЯ ЗОВУТ'),
                       TextField(
                         controller: _name,
                         maxLength: 50,
                         textCapitalization: TextCapitalization.words,
                         autofillHints: const [AutofillHints.givenName],
-                        onChanged: (_) => setState(() {}),
                         style: VibinType.ui(16, color: vc.text, weight: FontWeight.w700),
                         decoration: const InputDecoration(hintText: 'Имя', counterText: ''),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: VibinSpace.m),
                       _label(context, 'ПАРУ СЛОВ О СЕБЕ · НЕОБЯЗАТЕЛЬНО'),
                       TextField(
                         controller: _bio,
                         maxLength: 300,
                         minLines: 1,
                         maxLines: 3,
-                        onChanged: (_) => setState(() {}),
                         style: VibinType.ui(15, color: vc.text),
                         decoration: InputDecoration(
                           hintText: 'Например: люблю джаз и настолки',
@@ -210,11 +203,11 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: VibinSpace.m),
                       Row(children: [
                         Expanded(child: _label(context, 'ИНТЕРЕСЫ')),
                         Padding(
-                          padding: const EdgeInsets.only(right: 8, bottom: 6),
+                          padding: const EdgeInsets.only(right: VibinSpace.xs, bottom: VibinSpace.xs),
                           child: Text('$n/$_maxInterests', style: VibinType.label(vc.muted)),
                         ),
                       ]),
@@ -249,7 +242,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 if (_error != null)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.only(bottom: VibinSpace.s),
                     child: Semantics(
                       liveRegion: true,
                       child: Text(_error!,
@@ -257,7 +250,18 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                           style: VibinType.ui(14, color: VibinPalette.coral, weight: FontWeight.w700)),
                     ),
                   ),
-                VibinButton(ctaLabel, loading: _saving, onPressed: _canSubmit ? _submit : null),
+                // Ввод в полях перестраивает только кнопку, а не весь экран с каталогом.
+                ListenableBuilder(
+                  listenable: Listenable.merge([_name, _bio]),
+                  builder: (context, _) {
+                    final ctaLabel = !_nameOk
+                        ? 'Напиши, как тебя зовут'
+                        : n == 0
+                            ? 'Выбери хотя бы один интерес'
+                            : 'Дальше · выбрано $n';
+                    return VibinButton(ctaLabel, loading: _saving, onPressed: _canSubmit ? _submit : null);
+                  },
+                ),
               ]),
             ),
           ]),
@@ -268,7 +272,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
   }
 
   Widget _label(BuildContext context, String t) => Padding(
-        padding: const EdgeInsets.only(left: 8, bottom: 6),
+        padding: const EdgeInsets.only(left: VibinSpace.xs, bottom: VibinSpace.xs),
         child: Text(t, style: VibinType.label(context.vc.muted)),
       );
 
@@ -279,19 +283,19 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
       if (group.isEmpty) continue;
       final chosen = group.where((e) => _selected.contains(e.id)).length;
       out.add(Padding(
-        padding: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.only(bottom: VibinSpace.s),
         child: PastelCard(
           color: categoryColor(cat),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+          padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.s, VibinSpace.m, VibinSpace.m),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: Text(categoryTitle(cat).toUpperCase(), style: VibinType.label(_ink))),
-              Text('$chosen/${group.length}', style: VibinType.display(12, color: _ink, weight: FontWeight.w700)),
+              Text('$chosen/${group.length}', style: VibinType.display(VibinScale.h6, color: _ink, weight: FontWeight.w700)),
             ]),
             const SizedBox(height: 8),
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: VibinSpace.xs,
+              runSpacing: VibinSpace.xs,
               children: [
                 for (final it in group)
                   InterestChip(label: it.name, selected: _selected.contains(it.id), onTap: () => _toggle(it.id)),
@@ -368,11 +372,11 @@ class _LocationPermissionScreenState extends ConsumerState<LocationPermissionScr
                         child: FittedBox(fit: BoxFit.scaleDown, child: ExcludeSemantics(child: _SonarDish(size: 230)))),
                     const SizedBox(height: 8),
                     Text('Включим радар?',
-                        textAlign: TextAlign.center, style: VibinType.display(28, color: vc.text)),
-                    const SizedBox(height: 6),
+                        textAlign: TextAlign.center, style: VibinType.display(VibinScale.h3, color: vc.text)),
+                    const SizedBox(height: VibinSpace.xs),
                     Text('Нужна геолокация, чтобы понять, кто рядом.',
                         textAlign: TextAlign.center, style: VibinType.ui(15, color: vc.muted)),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: VibinSpace.m),
                     const _Promise(
                       icon: Icons.place_outlined,
                       color: VibinPalette.mint,
@@ -420,7 +424,7 @@ class _LocationPermissionScreenState extends ConsumerState<LocationPermissionScr
                         loading: _busy,
                         onPressed: _busy ? null : _request,
                       ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: VibinSpace.xs),
                     Semantics(
                       button: true,
                       child: InkWell(
@@ -459,7 +463,7 @@ class _Promise extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.s, VibinSpace.m, VibinSpace.s),
         decoration: BoxDecoration(
           color: vc.surface,
           borderRadius: BorderRadius.circular(VibinRadius.card),
@@ -525,7 +529,8 @@ class _SonarDishState extends State<_SonarDish> with SingleTickerProviderStateMi
   Widget build(BuildContext context) {
     final s = widget.size;
     final rimColor = HSLColor.fromColor(VibinPalette.peach).withLightness(0.62).toColor();
-    return SizedBox(
+    return RepaintBoundary(
+      child: SizedBox(
       width: s + 20,
       height: s * 0.82,
       child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
@@ -555,15 +560,17 @@ class _SonarDishState extends State<_SonarDish> with SingleTickerProviderStateMi
               ),
             ),
           ),
-        // Лицевая сторона тарелки.
+        // Лицевая сторона тарелки: статичная подложка рисуется один раз,
+        // в каждом кадре перерисовывается только слой луча (repaint: _c, без rebuild виджетов).
         Transform(
           alignment: Alignment.center,
           transform: _tilt(),
-          child: RepaintBoundary(
-            child: AnimatedBuilder(
-              animation: _c,
-              builder: (_, __) => CustomPaint(size: Size.square(s), painter: _DishPainter(_c.value)),
-            ),
+          child: SizedBox.square(
+            dimension: s,
+            child: Stack(fit: StackFit.expand, children: [
+              const RepaintBoundary(child: CustomPaint(painter: _DishBasePainter())),
+              RepaintBoundary(child: CustomPaint(painter: _DishSweepPainter(_c))),
+            ]),
           ),
         ),
         // «Ты» стоит вертикально над центром.
@@ -579,19 +586,50 @@ class _SonarDishState extends State<_SonarDish> with SingleTickerProviderStateMi
                 boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 6))],
               ),
               alignment: Alignment.center,
-              child: Text('ты', style: VibinType.display(13, color: VibinPalette.butter)),
+              child: Text('ты', style: VibinType.display(VibinScale.h6, color: VibinPalette.butter)),
             ),
             Container(width: 3, height: 16, color: _ink),
           ]),
         ),
       ]),
+      ),
     );
   }
 }
 
-class _DishPainter extends CustomPainter {
-  final double t; // 0..1 — положение луча
-  _DishPainter(this.t);
+/// Статичная часть тарелки: фон и кольца. Не перерисовывается при вращении луча.
+class _DishBasePainter extends CustomPainter {
+  const _DishBasePainter();
+
+  static final _fill = Paint()..color = VibinPalette.peach;
+  static final _ring = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..color = _ink.withValues(alpha: 0.45);
+  static final _rim = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3
+    ..color = _ink.withValues(alpha: 0.6);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final c = s.center(Offset.zero);
+    final r = s.width / 2;
+    canvas.drawCircle(c, r, _fill);
+    canvas.drawCircle(c, r * 0.78, _ring);
+    canvas.drawCircle(c, r * 0.45, _ring);
+    canvas.drawCircle(c, r - 1.5, _rim);
+  }
+
+  @override
+  bool shouldRepaint(_DishBasePainter old) => false;
+}
+
+/// Луч и отметки. Перерисовывается по [repaint] (контроллер), без пересоздания виджетов;
+/// Paint и шейдер переиспользуются между кадрами.
+class _DishSweepPainter extends CustomPainter {
+  final Animation<double> t; // 0..1 — положение луча
+  _DishSweepPainter(this.t) : super(repaint: t);
 
   static const _blips = [
     (angle: 315.0, r: 0.62, color: VibinPalette.coral, size: 13.0),
@@ -599,65 +637,57 @@ class _DishPainter extends CustomPainter {
     (angle: 220.0, r: 0.8, color: VibinPalette.lilac, size: 8.0),
   ];
 
+  static final _beam = Paint()
+    ..color = _ink
+    ..strokeWidth = 3
+    ..strokeCap = StrokeCap.round;
+  static final _blip = Paint();
+  static final _trail = Paint();
+  static double _trailRadius = -1;
+
   @override
   void paint(Canvas canvas, Size s) {
     final c = s.center(Offset.zero);
     final r = s.width / 2;
-    canvas.drawCircle(c, r, Paint()..color = VibinPalette.peach);
 
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = _ink.withValues(alpha: 0.45);
-    canvas.drawCircle(c, r * 0.78, ring);
-    canvas.drawCircle(c, r * 0.45, ring);
-    canvas.drawCircle(c, r - 1.5, ring..color = _ink.withValues(alpha: 0.6));
+    // Шейдер шлейфа зависит только от радиуса — создаём один раз, вращаем канвас.
+    if (_trailRadius != r) {
+      _trailRadius = r;
+      _trail.shader = SweepGradient(
+        startAngle: 0,
+        endAngle: 2 * math.pi,
+        colors: [
+          _ink.withValues(alpha: 0),
+          _ink.withValues(alpha: 0),
+          _ink.withValues(alpha: 0.06),
+          _ink.withValues(alpha: 0.38),
+        ],
+        stops: const [0, 0.75, 0.8, 1],
+      ).createShader(Rect.fromCircle(center: Offset.zero, radius: r - 4));
+    }
 
-    // Луч: шлейф SweepGradient, повёрнутый на угол t.
-    final angle = t * 2 * math.pi;
+    final v = t.value;
+    final angle = v * 2 * math.pi;
     canvas.save();
     canvas.translate(c.dx, c.dy);
     canvas.rotate(angle - math.pi / 2);
-    final rect = Rect.fromCircle(center: Offset.zero, radius: r - 4);
-    canvas.drawCircle(
-      Offset.zero,
-      r - 4,
-      Paint()
-        ..shader = SweepGradient(
-          startAngle: 0,
-          endAngle: 2 * math.pi,
-          colors: [
-            _ink.withValues(alpha: 0),
-            _ink.withValues(alpha: 0),
-            _ink.withValues(alpha: 0.06),
-            _ink.withValues(alpha: 0.38),
-          ],
-          stops: const [0, 0.75, 0.8, 1],
-        ).createShader(rect),
-    );
-    canvas.drawLine(
-      Offset.zero,
-      Offset(r - 4, 0),
-      Paint()
-        ..color = _ink
-        ..strokeWidth = 3
-        ..strokeCap = StrokeCap.round,
-    );
+    canvas.drawCircle(Offset.zero, r - 4, _trail);
+    canvas.drawLine(Offset.zero, Offset(r - 4, 0), _beam);
     canvas.restore();
 
     // Отметки вспыхивают, когда луч проходит над ними, и плавно гаснут.
-    final sweepDeg = (t * 360) % 360;
+    final sweepDeg = (v * 360) % 360;
     for (final b in _blips) {
       final since = (sweepDeg - b.angle + 360) % 360; // градусов после прохода луча
       final glow = since < 270 ? 1 - since / 270 : 0.0;
       final a = (b.angle - 90) * math.pi / 180; // 0° — вверх, по часовой
       final p = c + Offset(math.cos(a), math.sin(a)) * (r * b.r);
       final double scale = 1.0 + 0.25 * math.max(0.0, 1 - since / 30);
-      canvas.drawCircle(p, b.size * scale + 3, Paint()..color = _ink.withValues(alpha: 0.22 + 0.78 * glow));
-      canvas.drawCircle(p, b.size * scale, Paint()..color = b.color.withValues(alpha: 0.22 + 0.78 * glow));
+      canvas.drawCircle(p, b.size * scale + 3, _blip..color = _ink.withValues(alpha: 0.22 + 0.78 * glow));
+      canvas.drawCircle(p, b.size * scale, _blip..color = b.color.withValues(alpha: 0.22 + 0.78 * glow));
     }
   }
 
   @override
-  bool shouldRepaint(_DishPainter old) => old.t != t;
+  bool shouldRepaint(_DishSweepPainter old) => old.t != t;
 }

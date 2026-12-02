@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,11 +24,21 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  Set<String>? _selected; // локальный выбор интересов, null — ещё не изменяли
-  bool _savingInterests = false;
+  // Локальный выбор интересов (null — ещё не изменяли) и флаг сохранения.
+  // Держим в ValueNotifier: переключение чипа перестраивает только затронутую карточку,
+  // счётчик в шапке и кнопку «Сохранить», а не весь профиль.
+  final _selected = ValueNotifier<Set<String>?>(null);
+  final _savingInterests = ValueNotifier<bool>(false);
   bool _avatarBusy = false;
 
   static const _maxInterests = 20;
+
+  @override
+  void dispose() {
+    _selected.dispose();
+    _savingInterests.dispose();
+    super.dispose();
+  }
 
   Future<void> _pickAvatar() async {
     final vc = context.vc;
@@ -87,8 +98,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           padding: const EdgeInsets.all(20),
           child: SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('О себе', style: VibinType.display(20, color: vc.text)),
-            const SizedBox(height: 14),
+            Text('О себе', style: VibinType.display(VibinScale.h4, color: vc.text)),
+            const SizedBox(height: VibinSpace.m),
             TextField(
               controller: name,
               maxLength: 50,
@@ -134,7 +145,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _toggleInterest(MyProfile p, Interest i) {
-    final cur = _selected ?? p.interests.map((e) => e.id).toSet();
+    final cur = _selected.value ?? p.interests.map((e) => e.id).toSet();
     final next = {...cur};
     if (next.contains(i.id)) {
       if (next.length == 1) {
@@ -150,24 +161,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       }
       next.add(i.id);
     }
-    setState(() => _selected = next);
+    _selected.value = next;
   }
 
   Future<void> _saveInterests() async {
-    final sel = _selected;
+    final sel = _selected.value;
     if (sel == null || sel.isEmpty) return;
-    setState(() => _savingInterests = true);
+    _savingInterests.value = true;
     try {
       await ref.read(apiProvider).setMyInterests(sel.toList());
       ref.invalidate(myProfileProvider);
       if (mounted) {
-        setState(() => _selected = null);
+        _selected.value = null;
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Вайб сохранён')));
       }
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
-      if (mounted) setState(() => _savingInterests = false);
+      if (mounted) _savingInterests.value = false;
     }
   }
 
@@ -260,13 +271,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               padding: EdgeInsets.fromLTRB(20, 20, 20, math.max(112.0, MediaQuery.paddingOf(context).bottom + 20)),
               children: [
                 _header(p),
-                const SizedBox(height: 22),
+                const SizedBox(height: VibinSpace.xl),
                 _vibeTitle(),
-                const SizedBox(height: 14),
+                const SizedBox(height: VibinSpace.m),
                 _interests(p),
-                const SizedBox(height: 24),
+                const SizedBox(height: VibinSpace.xl),
                 _themeSwitch(),
-                const SizedBox(height: 16),
+                const SizedBox(height: VibinSpace.m),
                 _row(Icons.block_rounded, 'Заблокированные', () => context.push('/profile/blocked')),
                 _row(Icons.logout_rounded, 'Выйти', _logout),
                 _row(Icons.delete_outline_rounded, 'Удалить аккаунт', _deleteAccount, danger: true),
@@ -280,7 +291,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _header(MyProfile p) {
     final vc = context.vc;
-    final count = (_selected?.length ?? p.interests.length);
     return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
       SizedBox(
         width: 96,
@@ -291,13 +301,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             label: 'Сменить фото профиля',
             child: TiltCard(
               maxTilt: 14,
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: BorderRadius.circular(VibinRadius.sticker),
               glare: true,
               onTap: _avatarBusy ? null : _pickAvatar,
               child: Transform.rotate(
                 angle: -5 * math.pi / 180,
                 child: Container(
-                  padding: const EdgeInsets.fromLTRB(6, 6, 6, 20),
+                  padding: const EdgeInsets.fromLTRB(VibinSpace.xs, VibinSpace.xs, VibinSpace.xs, VibinSpace.l),
                   decoration: BoxDecoration(
                     color: VibinPalette.newsprint,
                     image: const DecorationImage(
@@ -322,18 +332,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const Positioned(top: -6, left: 18, child: IgnorePointer(child: Tape(angle: -14, width: 44))),
         ]),
       ),
-      const SizedBox(width: 16),
+      const SizedBox(width: VibinSpace.m),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(p.displayName.isEmpty ? 'Без имени' : p.displayName,
-              maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(22, color: vc.text, weight: FontWeight.w700)),
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(VibinScale.h4, color: vc.text, weight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('$count ${_plural(count)} в профиле', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(13, color: vc.muted, weight: FontWeight.w600)),
+          ValueListenableBuilder<Set<String>?>(
+            valueListenable: _selected,
+            builder: (context, sel, _) {
+              final count = sel?.length ?? p.interests.length;
+              return Text('$count ${_plural(count)} в профиле',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(13, color: vc.muted, weight: FontWeight.w600));
+            },
+          ),
           if (p.bio.isNotEmpty) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: VibinSpace.xs),
             Text(p.bio, maxLines: 3, overflow: TextOverflow.ellipsis, style: VibinType.ui(14, color: vc.text)),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: VibinSpace.xs),
           GestureDetector(
             onTap: () => _editAbout(p),
             child: Text('изменить', style: VibinType.hand(20, color: vc.signalText)),
@@ -358,8 +375,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text.rich(TextSpan(children: [
-            TextSpan(text: 'Твой вайб', style: VibinType.display(30, color: vc.text)),
-            TextSpan(text: '.', style: VibinType.display(30, color: vc.signal)),
+            TextSpan(text: 'Твой вайб', style: VibinType.display(VibinScale.h3, color: vc.text)),
+            TextSpan(text: '.', style: VibinType.display(VibinScale.h3, color: vc.signal)),
           ])),
         ),
         Positioned(
@@ -382,10 +399,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Widget _interests(MyProfile p) {
     final catalog = ref.watch(interestsCatalogProvider);
-    final sel = _selected ?? p.interests.map((e) => e.id).toSet();
-    final changed = _selected != null;
+    final baseline = p.interests.map((e) => e.id).toSet();
     return catalog.when(
-      loading: () => const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
+      loading: () => const Padding(padding: EdgeInsets.all(VibinSpace.xl), child: Center(child: CircularProgressIndicator())),
       error: (e, _) => ErrorState(error: e, onRetry: () => ref.invalidate(interestsCatalogProvider)),
       data: (all) {
         // Показываем и уже выбранные интересы, даже если их нет в каталоге (на всякий случай).
@@ -401,50 +417,39 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           for (final cat in InterestCategory.values)
             if (byCat[cat] != null)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: TiltCard(
-                  maxTilt: 4,
-                  child: PastelCard(
-                    color: categoryColor(cat),
-                    padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        Expanded(
-                          child: Text(categoryTitle(cat).toUpperCase(),
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(context.vc.onPastel)),
-                        ),
-                        const SizedBox(width: 8),
-                        Text('${byCat[cat]!.where((i) => sel.contains(i.id)).length}/${byCat[cat]!.length}',
-                            style: VibinType.display(12, color: context.vc.onPastel, weight: FontWeight.w700)),
-                      ]),
-                      const SizedBox(height: 8),
-                      DepthLayer(
-                        depth: 0.6,
-                        child: Wrap(spacing: 6, runSpacing: 6, children: [
-                          for (final i in byCat[cat]!)
-                            InterestChip(label: i.name, selected: sel.contains(i.id), onTap: () => _toggleInterest(p, i)),
-                        ]),
-                      ),
-                    ]),
-                  ),
+                padding: const EdgeInsets.only(bottom: VibinSpace.s),
+                child: _InterestCategoryCard(
+                  key: ValueKey(cat),
+                  category: cat,
+                  items: byCat[cat]!,
+                  baseline: baseline,
+                  selection: _selected,
+                  onToggle: (i) => _toggleInterest(p, i),
                 ),
               ),
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 250),
-            child: changed
-                ? Padding(
-                    key: const ValueKey('save'),
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(children: [
-                      Expanded(
-                        child: VibinButton('Сохранить вайб', loading: _savingInterests, onPressed: _saveInterests),
-                      ),
-                      const SizedBox(width: 8),
-                      VibinButton('Отмена',
-                          kind: VibinButtonKind.outline, expand: false, onPressed: () => setState(() => _selected = null)),
-                    ]),
-                  )
-                : const SizedBox.shrink(key: ValueKey('none')),
+          ListenableBuilder(
+            listenable: Listenable.merge([_selected, _savingInterests]),
+            builder: (context, _) {
+              final changed = _selected.value != null;
+              return AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: changed
+                    ? Padding(
+                        key: const ValueKey('save'),
+                        padding: const EdgeInsets.only(top: VibinSpace.xs),
+                        child: Row(children: [
+                          Expanded(
+                            child: VibinButton('Сохранить вайб',
+                                loading: _savingInterests.value, onPressed: _saveInterests),
+                          ),
+                          const SizedBox(width: VibinSpace.xs),
+                          VibinButton('Отмена',
+                              kind: VibinButtonKind.outline, expand: false, onPressed: () => _selected.value = null),
+                        ]),
+                      )
+                    : const SizedBox.shrink(key: ValueKey('none')),
+              );
+            },
           ),
         ]);
       },
@@ -482,9 +487,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text('ТЕМА', style: VibinType.label(vc.muted)),
-      const SizedBox(height: 8),
+      const SizedBox(height: VibinSpace.xs),
       Container(
-        padding: const EdgeInsets.all(4),
+        padding: const EdgeInsets.all(VibinSpace.xxs),
         decoration: BoxDecoration(color: vc.navBg, borderRadius: BorderRadius.circular(VibinRadius.pill)),
         child: Row(children: [pill('Тёмная', ThemeMode.dark), pill('Светлая', ThemeMode.light)]),
       ),
@@ -495,7 +500,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final vc = context.vc;
     final color = danger ? VibinPalette.coral : vc.text;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: VibinSpace.xs),
       child: Semantics(
         button: true,
         child: GestureDetector(
@@ -521,6 +526,97 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 }
 
+/// Карточка категории интересов с наклоном. Слушает общий выбор сама и перестраивается
+/// только когда меняется выбор внутри её категории — профиль целиком не трогается.
+class _InterestCategoryCard extends StatefulWidget {
+  final InterestCategory category;
+  final List<Interest> items;
+  final Set<String> baseline; // интересы профиля, пока выбор не меняли
+  final ValueListenable<Set<String>?> selection;
+  final ValueChanged<Interest> onToggle;
+  const _InterestCategoryCard({
+    super.key,
+    required this.category,
+    required this.items,
+    required this.baseline,
+    required this.selection,
+    required this.onToggle,
+  });
+
+  @override
+  State<_InterestCategoryCard> createState() => _InterestCategoryCardState();
+}
+
+class _InterestCategoryCardState extends State<_InterestCategoryCard> {
+  late Set<String> _mine = _compute();
+
+  Set<String> _compute() {
+    final sel = widget.selection.value ?? widget.baseline;
+    return {for (final i in widget.items) if (sel.contains(i.id)) i.id};
+  }
+
+  void _onSelection() {
+    final next = _compute();
+    if (next.length != _mine.length || !next.containsAll(_mine)) setState(() => _mine = next);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selection.addListener(_onSelection);
+  }
+
+  @override
+  void didUpdateWidget(_InterestCategoryCard old) {
+    super.didUpdateWidget(old);
+    if (old.selection != widget.selection) {
+      old.selection.removeListener(_onSelection);
+      widget.selection.addListener(_onSelection);
+    }
+    _mine = _compute();
+  }
+
+  @override
+  void dispose() {
+    widget.selection.removeListener(_onSelection);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final onPastel = context.vc.onPastel;
+    // Наклон карточки перерисовывает только её слой.
+    return RepaintBoundary(
+      child: TiltCard(
+        maxTilt: 4,
+        child: PastelCard(
+          color: categoryColor(widget.category),
+          padding: const EdgeInsets.fromLTRB(VibinSpace.m, VibinSpace.s, VibinSpace.m, VibinSpace.s),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(
+                child: Text(categoryTitle(widget.category).toUpperCase(),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(onPastel)),
+              ),
+              const SizedBox(width: VibinSpace.xs),
+              Text('${_mine.length}/${widget.items.length}',
+                  style: VibinType.display(VibinScale.h6, color: onPastel, weight: FontWeight.w700)),
+            ]),
+            const SizedBox(height: VibinSpace.xs),
+            DepthLayer(
+              depth: 0.6,
+              child: Wrap(spacing: VibinSpace.xs, runSpacing: VibinSpace.xs, children: [
+                for (final i in widget.items)
+                  InterestChip(label: i.name, selected: _mine.contains(i.id), onTap: () => widget.onToggle(i)),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _SquareAvatar extends StatelessWidget {
   final String id;
   final String name;
@@ -536,8 +632,8 @@ class _SquareAvatar extends StatelessWidget {
       alignment: Alignment.center,
       child: u != null
           ? Image.network(u, fit: BoxFit.cover, width: 72, height: 72,
-              errorBuilder: (_, __, ___) => Text(letter, style: VibinType.display(28, color: const Color(0xFF16171D))))
-          : Text(letter, style: VibinType.display(28, color: const Color(0xFF16171D))),
+              errorBuilder: (_, __, ___) => Text(letter, style: VibinType.display(VibinScale.h3, color: const Color(0xFF16171D))))
+          : Text(letter, style: VibinType.display(VibinScale.h3, color: const Color(0xFF16171D))),
     );
   }
 }

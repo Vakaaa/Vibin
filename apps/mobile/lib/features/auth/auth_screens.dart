@@ -50,7 +50,7 @@ String? _passwordError(String p) {
 
 class _Logo extends StatelessWidget {
   final double size;
-  const _Logo({this.size = 26});
+  const _Logo({this.size = VibinScale.h3});
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -74,12 +74,12 @@ class _StepDots extends StatelessWidget {
           children: List.generate(3, (i) {
             final n = i + 1;
             return Container(
-              margin: const EdgeInsets.only(left: 6),
+              margin: const EdgeInsets.only(left: VibinSpace.xs),
               width: n == step ? 28 : 8,
               height: 8,
               decoration: BoxDecoration(
                 color: n <= step ? context.vc.signal : context.vc.line2,
-                borderRadius: BorderRadius.circular(99),
+                borderRadius: BorderRadius.circular(VibinRadius.pill),
               ),
             );
           }),
@@ -117,16 +117,16 @@ class _AuthScaffold extends StatelessWidget {
                         onTap: () => context.canPop() ? context.pop() : context.go('/welcome'),
                       ),
                     const Spacer(),
-                    const _Logo(size: 20),
+                    const _Logo(size: VibinScale.h4),
                   ]),
                 ),
                 const SizedBox(height: 28),
-                Text(title, style: VibinType.display(30, color: vc.text)),
+                Text(title, style: VibinType.display(VibinScale.h3, color: vc.text)),
                 if (subtitle != null) ...[
                   const SizedBox(height: 8),
                   Text(subtitle!, style: VibinType.ui(15, color: vc.muted)),
                 ],
-                const SizedBox(height: 24),
+                const SizedBox(height: VibinSpace.xl),
                 ...children,
               ],
             ),
@@ -173,10 +173,10 @@ class _Field extends StatelessWidget {
   Widget build(BuildContext context) {
     final vc = context.vc;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: VibinSpace.m),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 6),
+          padding: const EdgeInsets.only(left: VibinSpace.xs, bottom: VibinSpace.xs),
           child: Text(label.toUpperCase(), style: VibinType.label(vc.muted)),
         ),
         TextField(
@@ -201,7 +201,7 @@ class _Field extends StatelessWidget {
         ),
         if (helper != null && error == null)
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 6),
+            padding: const EdgeInsets.only(left: VibinSpace.xs, top: VibinSpace.xs),
             child: Text(helper!, style: VibinType.ui(12, color: vc.muted)),
           ),
       ]),
@@ -295,9 +295,9 @@ class _ErrorLine extends StatelessWidget {
   Widget build(BuildContext context) => text == null
       ? const SizedBox.shrink()
       : Padding(
-          padding: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.only(bottom: VibinSpace.m),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: VibinSpace.m, vertical: VibinSpace.s),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(VibinRadius.small),
               border: Border.all(color: VibinPalette.coral, width: 2),
@@ -324,7 +324,8 @@ class WelcomeScreen extends StatelessWidget {
         Positioned(
           right: -36,
           top: 96,
-          child: ExcludeSemantics(child: ClayAsterisk(size: 200, color: VibinPalette.butter)),
+          // Отдельный слой: анимация звёздочки не перерисовывает экран.
+          child: RepaintBoundary(child: ExcludeSemantics(child: ClayAsterisk(size: 200, color: VibinPalette.butter))),
         ),
         SafeArea(
           // Прокрутка на маленьких экранах; на больших Spacer по-прежнему прижимает кнопки вниз.
@@ -350,8 +351,8 @@ class WelcomeScreen extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 310),
                       child: Wrap(
-                        spacing: 10,
-                        runSpacing: 8,
+                        spacing: VibinSpace.xs,
+                        runSpacing: VibinSpace.xs,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           StickerIn(
@@ -361,8 +362,8 @@ class WelcomeScreen extends StatelessWidget {
                               clipper: const TornClipper(seed: 3, jag: 5),
                               child: Container(
                                 color: VibinPalette.lavender,
-                                padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('САМОЕ', style: VibinType.display(38, color: ink))),
+                                padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xs, VibinSpace.s, VibinSpace.xs),
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('САМОЕ', style: VibinType.display(VibinScale.h1, color: ink))),
                               ),
                             ),
                           ),
@@ -372,7 +373,7 @@ class WelcomeScreen extends StatelessWidget {
                             child: ClipPath(
                               clipper: const TornClipper(seed: 7, jag: 4),
                               child: Newsprint(
-                                padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                                padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xxs, VibinSpace.s, VibinSpace.xs),
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text('страшное —',
@@ -388,8 +389,8 @@ class WelcomeScreen extends StatelessWidget {
                               clipper: const TornClipper(seed: 11, jag: 5),
                               child: Container(
                                 color: VibinPalette.coral,
-                                padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('НАЧАТЬ.', style: VibinType.display(40, color: ink))),
+                                padding: const EdgeInsets.fromLTRB(VibinSpace.s, VibinSpace.xs, VibinSpace.s, VibinSpace.xs),
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('НАЧАТЬ.', style: VibinType.display(VibinScale.h1, color: ink))),
                               ),
                             ),
                           ),
@@ -398,7 +399,7 @@ class WelcomeScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: VibinSpace.xl),
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 330),
                   child: Text(
@@ -417,7 +418,7 @@ class WelcomeScreen extends StatelessWidget {
                   icon: const Icon(Icons.arrow_forward_rounded),
                   onPressed: () => context.push('/auth/register'),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: VibinSpace.xs),
                 _TextLink('У меня уже есть аккаунт', onTap: () => context.push('/auth/login')),
               ],
             ),
@@ -652,10 +653,10 @@ class _CodeField extends StatelessWidget {
   Widget build(BuildContext context) {
     final vc = context.vc;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.only(bottom: VibinSpace.m),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
-          padding: const EdgeInsets.only(left: 8, bottom: 6),
+          padding: const EdgeInsets.only(left: VibinSpace.xs, bottom: VibinSpace.xs),
           child: Text('КОД ИЗ ПИСЬМА', style: VibinType.label(vc.muted)),
         ),
         TextField(
@@ -668,7 +669,7 @@ class _CodeField extends StatelessWidget {
             onChanged?.call(v);
             if (v.length == 8) onComplete?.call();
           },
-          style: VibinType.display(26, color: vc.text, weight: FontWeight.w700).copyWith(letterSpacing: 6),
+          style: VibinType.display(VibinScale.h3, color: vc.text, weight: FontWeight.w700).copyWith(letterSpacing: 6),
           decoration: const InputDecoration(hintText: '••••••••', counterText: ''),
         ),
       ]),
@@ -786,7 +787,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> with _Res
           cooldown > 0 ? 'Отправить код ещё раз через $cooldown с' : 'Отправить код ещё раз',
           onTap: cooldown > 0 || _resending ? null : _resend,
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: VibinSpace.m),
         Align(
           alignment: Alignment.centerLeft,
           child: HandNote('письмо может прийти в «Спам»', size: 20, color: vc.muted),

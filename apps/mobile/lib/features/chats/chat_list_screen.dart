@@ -30,6 +30,9 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
   List<DiscoveryCard> _nearby = const [];
   final Map<String, bool?> _met = {};
   final Set<String> _metRequested = {};
+  // Ответы meeting-feedback копим и применяем одним setState, а не по одному на строку.
+  final Map<String, bool?> _metPending = {};
+  Timer? _metFlush;
   StreamSubscription? _evSub;
   StreamSubscription<bool>? _connSub;
   final _scroll = ScrollController();
@@ -59,6 +62,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     _evSub?.cancel();
     _connSub?.cancel();
     _debounce?.cancel();
+    _metFlush?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -130,8 +134,20 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
     if (_metRequested.contains(conversationId)) return;
     _metRequested.add(conversationId);
     ref.read(apiProvider).meetingFeedback(conversationId).then((v) {
-      if (mounted) setState(() => _met[conversationId] = v);
+      if (!mounted) return;
+      _metPending[conversationId] = v;
+      _metFlush ??= Timer(const Duration(milliseconds: 120), _flushMet);
     }).catchError((_) {});
+  }
+
+  void _flushMet() {
+    _metFlush = null;
+    if (!mounted || _metPending.isEmpty) return;
+    // UI зависит только от `== true`: перестраиваемся, лишь если стикер где-то появился/пропал.
+    final changed = _metPending.entries.any((e) => (_met[e.key] == true) != (e.value == true));
+    _met.addAll(_metPending);
+    _metPending.clear();
+    if (changed) setState(() {});
   }
 
   @override
@@ -155,13 +171,13 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                 sliver: SliverToBoxAdapter(
                   child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text.rich(TextSpan(children: [
-                      TextSpan(text: 'Чаты', style: VibinType.display(34, color: vc.text)),
-                      TextSpan(text: '.', style: VibinType.display(34, color: vc.signal)),
+                      TextSpan(text: 'Чаты', style: VibinType.display(VibinScale.h2, color: vc.text)),
+                      TextSpan(text: '.', style: VibinType.display(VibinScale.h2, color: vc.signal)),
                     ])),
                     const SizedBox(width: 12),
                     const Expanded(
                       child: Padding(
-                        padding: EdgeInsets.only(bottom: 6),
+                        padding: EdgeInsets.only(bottom: VibinSpace.xs),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerRight,
@@ -178,13 +194,13 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text('СЕЙЧАС РЯДОМ', style: VibinType.label(vc.muted)),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: VibinSpace.s),
                       SizedBox(
                         height: 100,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _nearby.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 14),
+                          separatorBuilder: (_, __) => const SizedBox(width: VibinSpace.s),
                           itemBuilder: (_, i) {
                             final c = _nearby[i];
                             return _NearbyToken(
@@ -212,7 +228,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                         seed: 4,
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text('ПОКА ТИХО', style: VibinType.stamp(10, color: VibinPalette.newsInk)),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: VibinSpace.xs),
                           Text('Диалог появится, когда кто-то примет твоё приглашение.',
                               style: VibinType.news(16, color: VibinPalette.newsInk)),
                         ]),
@@ -227,7 +243,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                   padding: EdgeInsets.fromLTRB(16, 8, 16, math.max(112.0, MediaQuery.paddingOf(context).bottom + 20)),
                   sliver: SliverList.separated(
                     itemCount: _items.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
+                    separatorBuilder: (_, __) => const SizedBox(height: VibinSpace.xs),
                     itemBuilder: (_, i) {
                       final c = _items[i];
                       _ensureMet(c.id);
@@ -264,8 +280,18 @@ class _NearbyToken extends StatefulWidget {
 }
 
 class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderStateMixin {
-  late final AnimationController _c =
-      AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat(reverse: true);
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // С «уменьшить движение» тикер не крутим вовсе.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
 
   @override
   void dispose() {
@@ -276,7 +302,7 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
   @override
   Widget build(BuildContext context) {
     final vc = context.vc;
-    final reduce = MediaQuery.of(context).disableAnimations;
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final c = widget.card;
     return Semantics(
       button: widget.onTap != null,
@@ -290,6 +316,8 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
             final t = reduce ? 0.5 : Curves.easeInOut.transform((_c.value + widget.phase) % 1);
             return Transform.translate(offset: Offset(0, -4 * t), child: child);
           },
+          // Содержимое жетона растеризуется один раз; в кадре меняется только сдвиг слоя.
+          child: RepaintBoundary(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(
               decoration: BoxDecoration(
@@ -316,7 +344,7 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
                 ),
               ]),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: VibinSpace.xxs),
             SizedBox(
               width: 70,
               child: Text(c.displayName,
@@ -326,6 +354,7 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
                   style: VibinType.ui(12, color: vc.text, weight: FontWeight.w700)),
             ),
           ]),
+          ),
         ),
         ),
       ),
@@ -385,7 +414,7 @@ class _ConversationRowState extends State<_ConversationRow> {
           curve: VibinMotion.easeOut,
           transform: Matrix4.translationValues(0.0, _down ? 1.0 : 0.0, 0.0)..scale(_down ? 0.985 : 1.0),
           transformAlignment: Alignment.center,
-          padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+          padding: const EdgeInsets.all(VibinSpace.s),
           decoration: BoxDecoration(
             color: vc.surface,
             borderRadius: BorderRadius.circular(VibinRadius.card),
@@ -401,7 +430,7 @@ class _ConversationRowState extends State<_ConversationRow> {
           child: Stack(clipBehavior: Clip.none, children: [
             Row(children: [
               VibinAvatar(id: other.userId, name: name, url: other.isDeleted ? null : other.avatarUrl, size: 50),
-              const SizedBox(width: 12),
+              const SizedBox(width: VibinSpace.s),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(name,
@@ -415,15 +444,15 @@ class _ConversationRowState extends State<_ConversationRow> {
                       style: VibinType.ui(13, color: c.unreadCount > 0 ? vc.text : vc.muted)),
                 ]),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: VibinSpace.xs),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(_time(last?.createdAt ?? c.createdAt), maxLines: 1, style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
-                const SizedBox(height: 6),
+                const SizedBox(height: VibinSpace.xs),
                 if (c.unreadCount > 0)
                   Container(
                     constraints: const BoxConstraints(minWidth: 22, minHeight: 22),
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    decoration: BoxDecoration(color: vc.signal, borderRadius: BorderRadius.circular(99)),
+                    padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs),
+                    decoration: BoxDecoration(color: vc.signal, borderRadius: BorderRadius.circular(VibinRadius.pill)),
                     alignment: Alignment.center,
                     child: Text(c.unreadCount > 99 ? '99+' : '${c.unreadCount}',
                         style: VibinType.ui(11, color: vc.onPastel, weight: FontWeight.w800)),
@@ -437,8 +466,8 @@ class _ConversationRowState extends State<_ConversationRow> {
                 child: StickerIn(
                   rotation: 8,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
-                    decoration: BoxDecoration(color: VibinPalette.sage, borderRadius: BorderRadius.circular(4)),
+                    padding: const EdgeInsets.symmetric(horizontal: VibinSpace.xs, vertical: VibinSpace.xxs),
+                    decoration: BoxDecoration(color: VibinPalette.sage, borderRadius: BorderRadius.circular(VibinRadius.sticker)),
                     child: Text('ВСТРЕТИЛИСЬ', style: VibinType.stamp(9, color: const Color(0xFF16171D))),
                   ),
                 ),
