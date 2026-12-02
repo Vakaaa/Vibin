@@ -85,6 +85,16 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
 });
 
+/// Связка таббара и ленты вкладок: лента сообщает живую позицию,
+/// таббар при протяжке пилюли двигает ленту.
+class _TabLink {
+  final ValueNotifier<double> page = ValueNotifier(0);
+  ValueChanged<double>? onScrub;
+  ValueChanged<int>? onScrubEnd;
+}
+
+final _tabs = _TabLink();
+
 class _TabShell extends ConsumerWidget {
   final StatefulNavigationShell shell;
   const _TabShell({required this.shell});
@@ -97,6 +107,9 @@ class _TabShell extends ConsumerWidget {
       bottomNavigationBar: VibinTabBar(
         index: shell.currentIndex,
         unreadChats: ref.watch(totalUnreadProvider),
+        page: _tabs.page,
+        onScrub: (p) => _tabs.onScrub?.call(p),
+        onScrubEnd: (i) => _tabs.onScrubEnd?.call(i),
         // Повторный тап по активной вкладке возвращает её к корню.
         onTap: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
       ),
@@ -119,6 +132,37 @@ class _SwipeTabsState extends State<_SwipeTabs> {
   late final PageController _pc = PageController(initialPage: widget.shell.currentIndex);
   bool _fromSwipe = false;
   bool _animating = false; // прокрутка по тапу: промежуточные страницы не переключают ветку
+  bool _scrubbing = false; // ленту тянут через пилюлю таббара
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs.page.value = widget.shell.currentIndex.toDouble();
+    _pc.addListener(() {
+      if (_pc.hasClients && _pc.position.haveDimensions) _tabs.page.value = _pc.page ?? _tabs.page.value;
+    });
+    _tabs.onScrub = (p) {
+      if (!_pc.hasClients) return;
+      _scrubbing = true;
+      _pc.jumpTo(p * _pc.position.viewportDimension);
+    };
+    _tabs.onScrubEnd = (target) {
+      _scrubbing = false;
+      if (target != widget.shell.currentIndex) {
+        _fromSwipe = true;
+        widget.shell.goBranch(target);
+      }
+      if (!_pc.hasClients) return;
+      if (MediaQuery.of(context).disableAnimations) {
+        _pc.jumpToPage(target);
+        return;
+      }
+      _animating = true;
+      _pc
+          .animateToPage(target, duration: const Duration(milliseconds: 260), curve: VibinMotion.easeOut)
+          .whenComplete(() => _animating = false);
+    };
+  }
 
   @override
   void didUpdateWidget(covariant _SwipeTabs old) {
@@ -143,6 +187,8 @@ class _SwipeTabsState extends State<_SwipeTabs> {
 
   @override
   void dispose() {
+    _tabs.onScrub = null;
+    _tabs.onScrubEnd = null;
     _pc.dispose();
     super.dispose();
   }
@@ -152,7 +198,7 @@ class _SwipeTabsState extends State<_SwipeTabs> {
         controller: _pc,
         physics: const BouncingScrollPhysics(parent: PageScrollPhysics()),
         onPageChanged: (i) {
-          if (_animating || i == widget.shell.currentIndex) return;
+          if (_animating || _scrubbing || i == widget.shell.currentIndex) return;
           _fromSwipe = true;
           widget.shell.goBranch(i);
         },

@@ -21,6 +21,55 @@ class TiltValue extends InheritedWidget {
   bool updateShouldNotify(TiltValue old) => old.rx != rx || old.ry != ry;
 }
 
+/// Наклон телефона относительно того, как его сейчас держат (градусы: x — вперёд/назад, y — влево/вправо).
+/// Один акселерометр на всё приложение: карточки подписываются, пока видны.
+/// «Нулевая» поза плавно подстраивается (~2 с), поэтому эффект работает и лёжа, и стоя,
+/// а не только при вращении — в отличие от сырого гироскопа, который возвращается в ноль.
+class DeviceTilt {
+  DeviceTilt._();
+  static final ValueNotifier<Offset> value = ValueNotifier(Offset.zero);
+  static StreamSubscription<AccelerometerEvent>? _sub;
+  static int _users = 0;
+  static double _p = 0, _r = 0;
+  static double? _bp, _br;
+
+  static void acquire() {
+    if (_users++ > 0) return;
+    try {
+      _sub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval).listen(_on, onError: (_) {});
+    } catch (_) {
+      // Нет датчика (симулятор) — просто без наклона.
+    }
+  }
+
+  static void release() {
+    if (--_users > 0) return;
+    _users = 0;
+    _sub?.cancel();
+    _sub = null;
+    _bp = _br = null;
+    value.value = Offset.zero;
+  }
+
+  static void _on(AccelerometerEvent e) {
+    final n = math.sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+    if (n < 1) return;
+    const deg = 180 / math.pi;
+    final pitch = math.atan2(e.y, e.z) * deg;
+    final roll = math.asin((e.x / n).clamp(-1.0, 1.0)) * deg;
+    // Сглаживание дрожи руки.
+    _p = _bp == null ? pitch : _p + (pitch - _p) * 0.25;
+    _r = _br == null ? roll : _r + (roll - _r) * 0.25;
+    _bp ??= _p;
+    _br ??= _r;
+    // Медленно «забываем» позу — наклон считается от неё.
+    _bp = _bp! + (_p - _bp!) * 0.008;
+    _br = _br! + (_r - _br!) * 0.008;
+    final next = Offset((_p - _bp!).clamp(-25.0, 25.0), (_r - _br!).clamp(-25.0, 25.0));
+    if ((next - value.value).distance > 0.1) value.value = next;
+  }
+}
+
 /// Карточка, которая наклоняется за пальцем (и, если [gyro]=true, за наклоном телефона).
 /// Даёт перспективу, бегущий блик и тень, смещающуюся против наклона.
 class TiltCard extends StatefulWidget {
@@ -35,7 +84,7 @@ class TiltCard extends StatefulWidget {
     required this.child,
     this.maxTilt = 8,
     this.borderRadius = const BorderRadius.all(Radius.circular(VibinRadius.card)),
-    this.gyro = false,
+    this.gyro = true,
     this.glare = true,
     this.onTap,
   });
@@ -46,36 +95,56 @@ class TiltCard extends StatefulWidget {
 
 class _TiltCardState extends State<TiltCard> {
   double _rx = 0, _ry = 0;
-  double _gx = 0, _gy = 0;
   bool _pressed = false;
-  StreamSubscription<GyroscopeEvent>? _sub;
-  final Stopwatch _since = Stopwatch()..start();
+  bool _listening = false;
+  ValueListenable<bool>? _visible;
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.gyro) {
-      _sub = gyroscopeEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
-        if (!mounted) return;
-        // Интегрируем угловую скорость с затуханием — мягкий «плавающий» наклон.
-        // Поля обновляем на каждом событии, а перестраиваемся не чаще ~60 Гц
-        // и только при заметном изменении (иначе дёргается/мерцает).
-        final nx = (_gx * 0.92 + e.x * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
-        final ny = (_gy * 0.92 + e.y * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
-        final changed = (nx - _gx).abs() > 0.05 || (ny - _gy).abs() > 0.05;
-        _gx = nx;
-        _gy = ny;
-        if (changed && _since.elapsedMilliseconds >= 16) {
-          _since.reset();
-          setState(() {});
-        }
-      });
+  // Наклон телефона даёт до 70% от максимального угла пальца — фон «живой», но не качается.
+  double get _gx => (DeviceTilt.value.value.dx * 0.5).clamp(-widget.maxTilt * 0.7, widget.maxTilt * 0.7);
+  double get _gy => (-DeviceTilt.value.value.dy * 0.5).clamp(-widget.maxTilt * 0.7, widget.maxTilt * 0.7);
+
+  void _onTilt() {
+    if (mounted) setState(() {});
+  }
+
+  // Слушаем датчик, только пока карточка видна (вкладка активна, экран не перекрыт).
+  void _sync() {
+    final want = widget.gyro && (_visible?.value ?? true) && !MediaQuery.of(context).disableAnimations;
+    if (want == _listening) return;
+    _listening = want;
+    if (want) {
+      DeviceTilt.acquire();
+      DeviceTilt.value.addListener(_onTilt);
+    } else {
+      DeviceTilt.value.removeListener(_onTilt);
+      DeviceTilt.release();
     }
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final v = TickerMode.getNotifier(context);
+    if (!identical(v, _visible)) {
+      _visible?.removeListener(_sync);
+      _visible = v..addListener(_sync);
+    }
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant TiltCard old) {
+    super.didUpdateWidget(old);
+    if (old.gyro != widget.gyro) _sync();
+  }
+
+  @override
   void dispose() {
-    _sub?.cancel();
+    _visible?.removeListener(_sync);
+    if (_listening) {
+      DeviceTilt.value.removeListener(_onTilt);
+      DeviceTilt.release();
+    }
     super.dispose();
   }
 
@@ -97,8 +166,8 @@ class _TiltCardState extends State<TiltCard> {
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.of(context).disableAnimations;
-    final rx = reduce ? 0.0 : _rx + _gx;
-    final ry = reduce ? 0.0 : _ry + _gy;
+    final rx = reduce ? 0.0 : _rx + (_listening ? _gx : 0.0);
+    final ry = reduce ? 0.0 : _ry + (_listening ? _gy : 0.0);
     return LayoutBuilder(builder: (context, box) {
       final size = Size(box.maxWidth.isFinite ? box.maxWidth : 300, box.maxHeight.isFinite ? box.maxHeight : 300);
       // Listener, а не pan-жест: наклон «подглядывает» за пальцем, не участвуя в арене жестов,
@@ -139,7 +208,9 @@ class _TiltCardState extends State<TiltCard> {
                 ),
                 child: ClipRRect(
                   borderRadius: widget.borderRadius,
-                  child: Stack(children: [
+                  // passthrough: содержимое получает размеры карточки, а не сжимается до текста
+                  // (иначе справа оставалась пустая полоса — см. плитку «Совпадение»).
+                  child: Stack(fit: StackFit.passthrough, children: [
                     TiltValue(rx: v.dx, ry: v.dy, child: child!),
                     if (widget.glare)
                       Positioned.fill(

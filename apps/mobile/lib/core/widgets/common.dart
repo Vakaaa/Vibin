@@ -301,21 +301,74 @@ void showError(BuildContext context, Object e) {
 
 /// Нижний таббар: Радар · Чаты · Профиль (карта открывается из радара).
 /// Тёмный кружок активной вкладки плавно переезжает между пунктами.
-class VibinTabBar extends StatelessWidget {
+class VibinTabBar extends StatefulWidget {
   final int index;
   final int unreadChats;
   final ValueChanged<int> onTap;
-  const VibinTabBar({super.key, required this.index, required this.onTap, this.unreadChats = 0});
 
-  static const _labels = ['Радар', 'Чаты', 'Профиль'];
+  /// Живая позиция ленты вкладок (0..2, дробная во время свайпа) — бегунок едет за ней.
+  final ValueListenable<double> page;
+
+  /// Пилюлю можно «тянуть» пальцем: лента вкладок едет следом, на отпускании — докатывается.
+  final ValueChanged<double> onScrub;
+  final ValueChanged<int> onScrubEnd;
+
+  const VibinTabBar({
+    super.key,
+    required this.index,
+    required this.onTap,
+    required this.page,
+    required this.onScrub,
+    required this.onScrubEnd,
+    this.unreadChats = 0,
+  });
+
+  static const labels = ['Радар', 'Чаты', 'Профиль'];
   static const _icons = [Icons.radar_rounded, Icons.chat_bubble_outline_rounded, Icons.person_outline_rounded];
   static const _ink = Color(0xFF16171D);
+  static const _count = 3;
+
+  @override
+  State<VibinTabBar> createState() => _VibinTabBarState();
+}
+
+class _VibinTabBarState extends State<VibinTabBar> {
+  bool _dragging = false;
+  double _startPos = 0, _startX = 0, _pos = 0;
+  int _lastSlot = 0;
+
+
+  void _dragStart(DragStartDetails d) {
+    _dragging = true;
+    _startPos = _pos = widget.page.value;
+    _startX = d.localPosition.dx;
+    _lastSlot = _pos.round();
+    setState(() {});
+  }
+
+  void _dragUpdate(DragUpdateDetails d, double seg) {
+    _pos = (_startPos + (d.localPosition.dx - _startX) / seg).clamp(0.0, VibinTabBar._count - 1.0);
+    final slot = _pos.round();
+    if (slot != _lastSlot) {
+      _lastSlot = slot;
+      HapticFeedback.selectionClick();
+    }
+    widget.onScrub(_pos);
+  }
+
+  void _dragEnd(DragEndDetails d, double seg) {
+    // Учитываем бросок: быстрый флик докатывает до следующей вкладки.
+    final v = d.primaryVelocity ?? 0;
+    final target = (_pos + v / seg * 0.12).round().clamp(0, VibinTabBar._count - 1);
+    _dragging = false;
+    setState(() {});
+    widget.onScrubEnd(target);
+  }
 
   @override
   Widget build(BuildContext context) {
     final vc = context.vc;
     final reduce = MediaQuery.of(context).disableAnimations;
-    final slide = reduce ? Duration.zero : const Duration(milliseconds: 320);
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -329,53 +382,75 @@ class VibinTabBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(VibinRadius.pill),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6))],
         ),
-        child: Stack(children: [
-          // Бегунок под активной вкладкой.
-          AnimatedAlign(
-            duration: slide,
-            curve: VibinMotion.easeOut,
-            alignment: Alignment(-1 + index.toDouble(), 0),
-            child: FractionallySizedBox(
-              widthFactor: 1 / 3,
-              child: Center(
-                child: Container(width: 56, height: 56, decoration: const BoxDecoration(shape: BoxShape.circle, color: _ink)),
-              ),
-            ),
-          ),
-          Row(
-            children: List.generate(3, (i) {
-              final active = i == index;
-              return Expanded(
-                child: Semantics(
-                  button: true,
-                  selected: active,
-                  label: _labels[i],
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      onTap(i);
-                    },
+        child: LayoutBuilder(builder: (context, box) {
+          final seg = box.maxWidth / VibinTabBar._count;
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onHorizontalDragStart: _dragStart,
+            onHorizontalDragUpdate: (d) => _dragUpdate(d, seg),
+            onHorizontalDragEnd: (d) => _dragEnd(d, seg),
+            onHorizontalDragCancel: () => _dragEnd(DragEndDetails(primaryVelocity: 0), seg),
+            child: ValueListenableBuilder<double>(
+              valueListenable: widget.page,
+              builder: (context, page, _) {
+                final p = page.clamp(0.0, VibinTabBar._count - 1.0);
+                return Stack(children: [
+                  // Бегунок: позиция = позиция ленты, поэтому он едет и при свайпе экрана, и при протяжке пилюли.
+                  Positioned(
+                    left: p * seg,
+                    top: 0,
+                    bottom: 0,
+                    width: seg,
                     child: Center(
-                      child: Stack(clipBehavior: Clip.none, children: [
-                        SizedBox(
+                      child: AnimatedScale(
+                        scale: _dragging && !reduce ? 1.12 : 1,
+                        duration: const Duration(milliseconds: 180),
+                        curve: VibinMotion.spring,
+                        child: Container(
                           width: 56,
                           height: 56,
-                          child: TweenAnimationBuilder<Color?>(
-                            tween: ColorTween(end: active ? vc.signal : _ink),
-                            duration: slide,
-                            builder: (_, c, __) => Icon(_icons[i], color: c),
-                          ),
+                          decoration: const BoxDecoration(shape: BoxShape.circle, color: VibinTabBar._ink),
                         ),
-                        if (i == 1 && unreadChats > 0 && !active) Positioned(top: 4, right: 4, child: CountBadge(unreadChats)),
-                      ]),
+                      ),
                     ),
                   ),
-                ),
-              );
-            }),
-          ),
-        ]),
+                  Row(
+                    children: List.generate(VibinTabBar._count, (i) {
+                      // Плавный переход цвета иконки по мере того, как бегунок наезжает на неё.
+                      final t = (1 - (p - i).abs()).clamp(0.0, 1.0);
+                      final active = p.round() == i;
+                      return Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == widget.index,
+                          label: VibinTabBar.labels[i],
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              widget.onTap(i);
+                            },
+                            child: Center(
+                              child: Stack(clipBehavior: Clip.none, children: [
+                                SizedBox(
+                                  width: 56,
+                                  height: 56,
+                                  child: Icon(VibinTabBar._icons[i], color: Color.lerp(VibinTabBar._ink, vc.signal, t)),
+                                ),
+                                if (i == 1 && widget.unreadChats > 0 && !active)
+                                  Positioned(top: 4, right: 4, child: CountBadge(widget.unreadChats)),
+                              ]),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+                  ),
+                ]);
+              },
+            ),
+          );
+        }),
       ),
     );
   }
