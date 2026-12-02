@@ -202,26 +202,26 @@ class _ClayAsteriskState extends State<ClayAsterisk> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.of(context).disableAnimations || !widget.float;
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-      animation: _c,
-      builder: (_, __) {
-        final t = reduce ? 0.5 : Curves.easeInOut.transform(_c.value);
-        final ry = (t - 0.5) * 0.22;
-        final dy = -6 * math.sin(t * math.pi);
-        return Transform.translate(
-          offset: Offset(0, dy),
+    // Звёздочка рисуется ОДИН раз (вместе с размытой тенью) и кэшируется слоем;
+    // покачивание — только трансформация готового слоя, без перерисовки каждый кадр.
+    final painted = RepaintBoundary(
+      child: CustomPaint(size: Size.square(widget.size), painter: _ClayPainter(widget.color, 0)),
+    );
+    Widget frame(double t) => Transform.translate(
+          offset: Offset(0, -6 * math.sin(t * math.pi)),
           child: Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
               ..setEntry(3, 2, 0.0012)
-              ..rotateY(ry)
+              ..rotateY((t - 0.5) * 0.22)
               ..rotateZ(0.2),
-            child: CustomPaint(size: Size.square(widget.size), painter: _ClayPainter(widget.color, ry)),
+            child: painted,
           ),
         );
-      },
-      ),
+    if (reduce) return frame(0.5);
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, __) => frame(Curves.easeInOut.transform(_c.value)),
     );
   }
 }

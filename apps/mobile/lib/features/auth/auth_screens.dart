@@ -426,7 +426,7 @@ class WelcomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        const Positioned.fill(child: GrainOverlay()),
+        const Positioned.fill(child: GrainOverlay(animated: true)),
       ]),
     );
   }

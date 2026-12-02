@@ -108,6 +108,38 @@ class VibinRadius {
   static const pill = 99.0;
   static const card = 24.0;
   static const small = 12.0;
+  static const sticker = 4.0; // наклейки-штампы, бейджи редкости
+}
+
+/// Отступы — шаг 4: 4 / 8 / 12 / 16 / 20 / 24 / 32.
+class VibinSpace {
+  static const xxs = 4.0;
+  static const xs = 8.0;
+  static const s = 12.0;
+  static const m = 16.0;
+  static const l = 20.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+
+  /// Горизонтальный отступ экрана.
+  static const screen = 20.0;
+}
+
+/// Шкала заголовков Unbounded (display): 52 / 40 / 32 / 28 / 22 / 18 / 14.
+/// Текст интерфейса (Manrope): 17 / 15 / 13 / 11 — минимум 11.
+/// Штампы (Rubik Mono One): не меньше 9.
+class VibinScale {
+  static const hero = 52.0;
+  static const h1 = 40.0;
+  static const h2 = 32.0;
+  static const h3 = 28.0;
+  static const h4 = 22.0;
+  static const h5 = 18.0;
+  static const h6 = 14.0;
+  static const body = 15.0;
+  static const bodyL = 17.0;
+  static const caption = 13.0;
+  static const micro = 11.0;
 }
 
 /// Два слоя движения:

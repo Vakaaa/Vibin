@@ -71,28 +71,31 @@ class Newsprint extends StatelessWidget {
 /// (раньше они мерцали). Отдельный RepaintBoundary, чтобы не перерисовывать экран.
 class GrainOverlay extends StatelessWidget {
   final double opacity;
-  const GrainOverlay({super.key, this.opacity = 0.16});
+
+  /// Живое зерно (12 к/с) — только на отдельных экранах. По умолчанию статичное:
+  /// полноэкранная перерисовка 12 раз в секунду заметно снижает FPS.
+  final bool animated;
+  const GrainOverlay({super.key, this.opacity = 0.16, this.animated = false});
 
   static const _align = [Alignment(-1, -1), Alignment(0.37, -0.81), Alignment(-0.58, 0.44), Alignment(0.82, 0.13)];
+
+  Widget _layer(int f) => DecoratedBox(
+        decoration: BoxDecoration(
+          image: DecorationImage(
+            image: const AssetImage('assets/textures/grain.png'),
+            repeat: ImageRepeat.repeat,
+            alignment: _align[f],
+            opacity: opacity,
+            filterQuality: FilterQuality.none,
+          ),
+        ),
+        child: const SizedBox.expand(),
+      );
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
         child: RepaintBoundary(
-          child: PaperTicker(
-            frames: 4,
-            builder: (_, f) => DecoratedBox(
-              decoration: BoxDecoration(
-                image: DecorationImage(
-                  image: const AssetImage('assets/textures/grain.png'),
-                  repeat: ImageRepeat.repeat,
-                  alignment: _align[f],
-                  opacity: opacity,
-                  filterQuality: FilterQuality.none,
-                ),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
+          child: animated ? PaperTicker(frames: 4, builder: (_, f) => _layer(f)) : _layer(0),
         ),
       );
 }
