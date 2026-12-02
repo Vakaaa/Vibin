@@ -327,8 +327,13 @@ class WelcomeScreen extends StatelessWidget {
           child: ExcludeSemantics(child: ClayAsterisk(size: 200, color: VibinPalette.butter)),
         ),
         SafeArea(
-          child: Padding(
+          // Прокрутка на маленьких экранах; на больших Spacer по-прежнему прижимает кнопки вниз.
+          child: LayoutBuilder(
+            builder: (context, box) => SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: (box.maxHeight - 32).clamp(0.0, double.infinity)),
+            child: IntrinsicHeight(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -412,6 +417,9 @@ class WelcomeScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 _TextLink('У меня уже есть аккаунт', onTap: () => context.push('/auth/login')),
               ],
+            ),
+            ),
+            ),
             ),
           ),
         ),
