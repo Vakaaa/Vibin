@@ -9,13 +9,14 @@ import 'package:maplibre_gl/maplibre_gl.dart';
 import '../../core/location/location_service.dart';
 import '../../core/theme/vibin_theme.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/depth.dart';
 import 'map_style.dart';
 import 'radar_controller.dart';
 
 /// 3D-карта вокруг тебя: только СВОЯ точка и круг радиуса поиска.
 /// Других людей на карте нет — API не отдаёт их координаты (и это правильно).
-/// Камера всегда смотрит на тебя: можно вращать, наклонять и приближать, но не уезжать.
+/// Статичный 2.5D-вид: фиксированный наклон и поворот, как изометрия.
+/// Камера всегда смотрит на тебя; можно только приближать/отдалять — и масштаб
+/// считается от центра экрана (свой жест), поэтому пин никогда не отрывается от зоны.
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
 
@@ -30,40 +31,17 @@ class _MapScreenState extends ConsumerState<MapScreen> {
   bool _styleReady = false;
   int? _drawnRadius;
 
-  // Наклон телефона слегка поворачивает камеру (если не трогают пальцем).
-  CameraPosition? _base;
-  bool _touching = false;
-  DateTime _lastTouch = DateTime(0);
-  DateTime _lastGyro = DateTime(0);
-  bool _tiltOn = false;
+  // Масштаб ведём сами: щипок нативной карты зумит к точке между пальцами и уводит центр.
+  double _zoomStart = 16;
+  DateTime _lastZoom = DateTime(0);
 
-  static const _pitch = 55.0;
-  static const _bearing = -18.0;
+  static const _pitch = 50.0;
+  static const _bearing = 45.0; // улицы «ромбом» — изометрический вид
 
   @override
   void initState() {
     super.initState();
     _locate();
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final want = !MediaQuery.of(context).disableAnimations;
-    if (want && !_tiltOn) {
-      _tiltOn = true;
-      DeviceTilt.acquire();
-      DeviceTilt.value.addListener(_onTilt);
-    }
-  }
-
-  @override
-  void dispose() {
-    if (_tiltOn) {
-      DeviceTilt.value.removeListener(_onTilt);
-      DeviceTilt.release();
-    }
-    super.dispose();
   }
 
   Future<void> _locate() async {
@@ -133,35 +111,21 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     _drawnRadius = radius;
   }
 
-  void _onTilt() {
-    final map = _map, base = _base, me = _me;
-    if (map == null || base == null || me == null || _touching) return;
-    if (DateTime.now().difference(_lastTouch).inMilliseconds < 1500) return;
+  double get _zoom => _map?.cameraPosition?.zoom ?? _zoomFor(ref.read(radarProvider).radiusMeters);
+
+  void _scaleStart(ScaleStartDetails _) => _zoomStart = _zoom;
+
+  void _scaleUpdate(ScaleUpdateDetails d) {
+    final map = _map;
+    if (map == null || d.pointerCount < 2) return;
     final now = DateTime.now();
-    if (now.difference(_lastGyro).inMilliseconds < 33) return; // ~30 Гц хватает для камеры
-    _lastGyro = now;
-    final t = DeviceTilt.value.value;
-    map.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-      target: me,
-      zoom: base.zoom,
-      tilt: (base.tilt + t.dx * 0.8).clamp(0.0, 60.0),
-      bearing: base.bearing - t.dy * 1.5,
-    )));
+    if (now.difference(_lastZoom).inMilliseconds < 16) return;
+    _lastZoom = now;
+    final z = (_zoomStart + math.log(d.scale) / math.ln2).clamp(13.0, 18.5);
+    map.moveCamera(CameraUpdate.zoomTo(z));
   }
 
-  void _onIdle() {
-    final map = _map, me = _me;
-    final pos = map?.cameraPosition;
-    if (map == null || me == null || pos == null) return;
-    final byUser = _touching || DateTime.now().difference(_lastTouch).inMilliseconds < 1500;
-    if (_base == null || byUser) {
-      final t = DeviceTilt.value.value;
-      _base = CameraPosition(target: me, zoom: pos.zoom, tilt: pos.tilt - t.dx * 0.8, bearing: pos.bearing + t.dy * 1.5);
-    }
-    // Щипок мог сдвинуть центр — возвращаем камеру к тебе.
-    final dLat = (pos.target.latitude - me.latitude).abs(), dLng = (pos.target.longitude - me.longitude).abs();
-    if (dLat > 0.00005 || dLng > 0.00005) map.animateCamera(CameraUpdate.newLatLng(me));
-  }
+  void _doubleTap() => _map?.animateCamera(CameraUpdate.zoomTo((_zoom + 1).clamp(13.0, 18.5)));
 
   @override
   Widget build(BuildContext context) {
@@ -179,17 +143,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
       backgroundColor: vc.bg,
       body: Stack(fit: StackFit.expand, children: [
         if (_me != null)
-          Listener(
-            onPointerDown: (_) => _touching = true,
-            onPointerUp: (_) {
-              _touching = false;
-              _lastTouch = DateTime.now();
-            },
-            onPointerCancel: (_) {
-              _touching = false;
-              _lastTouch = DateTime.now();
-            },
-            child: MapLibreMap(
+          MapLibreMap(
               // Ключ по теме: при смене темы карта пересоздаётся со своим стилем.
               key: ValueKey(dark),
               styleString: vibinMapStyle(dark: dark),
@@ -203,23 +157,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                 _map = c;
                 _styleReady = false;
                 _drawnRadius = null;
-                _base = null;
               },
               onStyleLoadedCallback: () {
                 _styleReady = true;
                 _drawRadius();
               },
-              onCameraIdle: _onIdle,
               trackCameraPosition: true,
               compassEnabled: false,
+              // Все нативные жесты выключены — вид статичный, масштаб ведёт слой ниже.
               scrollGesturesEnabled: false,
-              rotateGesturesEnabled: true,
-              tiltGesturesEnabled: true,
-              zoomGesturesEnabled: true,
+              rotateGesturesEnabled: false,
+              tiltGesturesEnabled: false,
+              zoomGesturesEnabled: false,
+              doubleClickZoomEnabled: false,
               minMaxZoomPreference: const MinMaxZoomPreference(13, 18.5),
               attributionButtonPosition: AttributionButtonPosition.topRight,
-            ),
-          )
+            )
         else
           Center(
             child: _error == null
@@ -232,6 +185,14 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                       VibinButton('Повторить', onPressed: _locate, expand: false, kind: VibinButtonKind.outline),
                     ]),
                   ),
+          ),
+        // Щипок и двойной тап → масштаб от центра.
+        if (_me != null)
+          GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onScaleStart: _scaleStart,
+            onScaleUpdate: _scaleUpdate,
+            onDoubleTap: _doubleTap,
           ),
         // Камера всегда нацелена на тебя, а цель камеры — центр экрана: пин просто по центру.
         if (_me != null)
