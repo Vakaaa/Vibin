@@ -117,7 +117,7 @@ class _MapScreenState extends ConsumerState<MapScreen> with SingleTickerProvider
               ]),
               const RichAttributionWidget(
                 alignment: AttributionAlignment.bottomLeft,
-                attributions: [TextSourceAttribution('© OpenStreetMap')],
+                attributions: [TextSourceAttribution('OpenStreetMap')],
               ),
             ],
           )

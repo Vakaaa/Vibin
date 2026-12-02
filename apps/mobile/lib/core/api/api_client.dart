@@ -99,6 +99,14 @@ class ApiClient {
         await setSession(s);
         onSessionRefreshed?.call(s);
         c.complete(s);
+      } on DioException catch (e) {
+        // Сервер отказал в refresh (токен отозван/истёк) — сессия потеряна.
+        // Нет ответа (сеть) — токены сохраняем, пользователя не выкидываем.
+        if (e.response != null) {
+          await setSession(null);
+          onSessionLost?.call();
+        }
+        c.complete(null);
       } catch (_) {
         await setSession(null);
         onSessionLost?.call();
@@ -176,7 +184,15 @@ class ApiClient {
 
   Future<String> uploadAvatar(String filePath) => _call(
       () async => _dio.post('/me/avatar',
-          data: FormData.fromMap({'file': await MultipartFile.fromFile(filePath)}),
+          // Сервер проверяет MIME части (image/jpeg|png|webp); dio по умолчанию шлёт octet-stream.
+          data: FormData.fromMap({
+            'file': await MultipartFile.fromFile(filePath,
+                contentType: DioMediaType('image', switch (filePath.split('.').last.toLowerCase()) {
+                  'png' => 'png',
+                  'webp' => 'webp',
+                  _ => 'jpeg',
+                })),
+          }),
           options: Options(contentType: 'multipart/form-data')),
       (d) => _m(d)['avatarUrl'] as String);
 
