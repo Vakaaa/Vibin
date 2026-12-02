@@ -12,14 +12,14 @@ x-api-env: &api-env
   HOST: 0.0.0.0
   PORT: 3000
   DOCS_ENABLED: "false"
-  DATABASE_URL: postgresql://vibin:${DB_PASSWORD:?}@db:5432/vibin
+  DATABASE_URL: postgresql://vibin:${DB_PASSWORD:?}@vibin-db:5432/vibin
   AUTH_SECRET: ${AUTH_SECRET:?}
   PUBLIC_BASE_URL: https://${PUBLIC_HOST:?}
   AVATAR_DIRECTORY: /app/uploads
   # Push не настроен (нужен Firebase). local в production запрещён.
   PUSH_PROVIDER: disabled
   # Письма с кодами уходят во внутренний Mailpit (веб-интерфейс: https://${MAIL_HOST}).
-  SMTP_HOST: mailpit
+  SMTP_HOST: vibin-smtp
   SMTP_PORT: 1025
   MAIL_FROM: Vibin <noreply@${PUBLIC_HOST}>
 
@@ -32,7 +32,10 @@ services:
       POSTGRES_DB: vibin
     volumes:
       - postgres-data:/var/lib/postgresql/data
-    networks: [internal]
+    # Уникальное имя: в общей сети Caddy у других проектов тоже может быть сервис "db".
+    networks:
+      internal:
+        aliases: [vibin-db]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vibin -d vibin"]
       interval: 3s
@@ -43,7 +46,8 @@ services:
   mailpit:
     image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
     networks:
-      internal: {}
+      internal:
+        aliases: [vibin-smtp]
       edge:
         aliases: [vibin-mail]
     restart: unless-stopped
