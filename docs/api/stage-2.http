@@ -1,0 +1,76 @@
+# Local development only. Copy code values from Mailpit: http://127.0.0.1:8025
+# The example password is not a production credential.
+@baseUrl = http://127.0.0.1:3000/api/v1
+@email = developer@example.test
+@password = Example-password-2026
+@code = REPLACE_WITH_8_DIGITS
+@accessToken = REPLACE_WITH_ACCESS_TOKEN
+@refreshToken = REPLACE_WITH_REFRESH_TOKEN
+
+### Register: 202, no access token yet
+POST {{baseUrl}}/auth/register
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### Confirm email and final password: 204, then log in
+POST {{baseUrl}}/auth/email/verify
+Content-Type: application/json
+
+{"email":"{{email}}","code":"{{code}}","password":"{{password}}"}
+
+### Resend if needed, subject to rate limits
+POST {{baseUrl}}/auth/email/resend
+Content-Type: application/json
+
+{"email":"{{email}}"}
+
+### Log in: save accessToken and refreshToken from response
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{"email":"{{email}}","password":"{{password}}"}
+
+### Read own profile
+GET {{baseUrl}}/me
+Authorization: Bearer {{accessToken}}
+
+### Edit own profile
+PATCH {{baseUrl}}/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"displayName":"Азиз","bio":"Люблю музыку и настольные игры"}
+
+### Catalog: use returned IDs to select interests
+GET {{baseUrl}}/interests?category=music&limit=20
+Authorization: Bearer {{accessToken}}
+
+### Select Jazz from the initial catalog
+PUT {{baseUrl}}/me/interests
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"interestIds":["10000000-0000-4000-8000-000000000001"]}
+
+### Rotate tokens: immediately replace both saved tokens
+POST {{baseUrl}}/auth/refresh
+Content-Type: application/json
+
+{"refreshToken":"{{refreshToken}}"}
+
+### Request reset email: read the new reset code in Mailpit
+POST {{baseUrl}}/auth/password/forgot
+Content-Type: application/json
+
+{"email":"{{email}}"}
+
+### Reset password: all previous sessions are revoked
+POST {{baseUrl}}/auth/password/reset
+Content-Type: application/json
+
+{"email":"{{email}}","code":"{{code}}","newPassword":"Another-password-2026"}
+
+### Logout current session
+POST {{baseUrl}}/auth/logout
+Authorization: Bearer {{accessToken}}

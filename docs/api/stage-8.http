@@ -1,0 +1,21 @@
+@origin = http://127.0.0.1:3000
+
+### Процесс доступен независимо от БД
+GET {{origin}}/health/live
+
+### PostgreSQL, PostGIS и все семь миграций
+GET {{origin}}/health/ready
+
+### Актуальный REST-контракт в development
+GET {{origin}}/openapi.json
+
+# Этап 8 не добавляет бизнес-маршрутов: API 0.8.0 содержит те же 44 операции.
+# Полный сценарий: npm run test:smoke (локальный Compose, PUSH_PROVIDER=local).
+# Ручные запросы:
+# stage-2.http — регистрация/код/вход/профиль;
+# stage-3.http — два профиля, доступность/позиции/поиск;
+# stage-4.http — приглашение/принятие;
+# stage-5.http — чат/read/unread + docs/api/realtime.md;
+# stage-6.http — блокировка/жалоба/отметка/удаление;
+# stage-7.http — устройство получателя регистрируется ДО события.
+# Передача: BACKEND_HANDOFF.md. Восстановление: docs/operations/RUNBOOK.md.

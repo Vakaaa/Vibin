@@ -1,0 +1,26 @@
+@baseUrl = http://127.0.0.1:3000/api/v1
+@accessToken = replace-with-current-access-token
+@installationId = 77777777-7777-4777-8777-777777777777
+
+### Регистрация — 200; тестовый токен допустим только для режима local
+# Для реального FCM взять registration token из Firebase Messaging SDK на устройстве.
+# Один и тот же UUID/токен нельзя использовать для чужого аккаунта.
+PUT {{baseUrl}}/me/devices/{{installationId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "platform": "android",
+  "pushToken": "local-test-token-replace-with-real-fcm-token"
+}
+
+### Удаление собственной регистрации — 204; повтор безопасен
+DELETE {{baseUrl}}/me/devices/{{installationId}}
+Authorization: Bearer {{accessToken}}
+
+# Сквозная проверка:
+# 1. Зарегистрировать устройство получателя ДО отправки приглашения/сообщения.
+# 2. Другим аккаунтом отправить приглашение (stage-4.http) или сообщение (stage-5.http).
+# 3. При NOTIFICATION_WORKER_ENABLED=true обработчик запустится автоматически.
+# 4. В local статус задания станет simulated: это не доставка на телефон.
+# 5. При нажатии настоящего push прочитать объект через REST; доступ мог измениться.

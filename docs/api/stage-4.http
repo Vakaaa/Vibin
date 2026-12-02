@@ -1,0 +1,41 @@
+# First prepare two nearby, available accounts using stages 2 and 3.
+@baseUrl = http://127.0.0.1:3000/api/v1
+@senderToken = REPLACE_WITH_SENDER_ACCESS_TOKEN
+@recipientToken = REPLACE_WITH_RECIPIENT_ACCESS_TOKEN
+@recipientUserId = REPLACE_WITH_DISCOVERY_USER_ID
+@invitationId = REPLACE_WITH_CREATED_INVITATION_ID
+
+### Send (201); generate a new key for each NEW invitation, keep it for retries
+POST {{baseUrl}}/invitations
+Authorization: Bearer {{senderToken}}
+Idempotency-Key: 77777777-7777-4777-8777-777777777777
+Content-Type: application/json
+
+{"recipientUserId":"{{recipientUserId}}"}
+
+### Incoming pending (200)
+GET {{baseUrl}}/invitations?direction=incoming&status=pending&limit=20
+Authorization: Bearer {{recipientToken}}
+
+### Outgoing history (200)
+GET {{baseUrl}}/invitations?direction=outgoing&limit=20
+Authorization: Bearer {{senderToken}}
+
+### Current invitation, either participant (200)
+GET {{baseUrl}}/invitations/{{invitationId}}
+Authorization: Bearer {{recipientToken}}
+
+### Accept, only recipient (200); repeated accept returns the same conversationId
+POST {{baseUrl}}/invitations/{{invitationId}}/accept
+Authorization: Bearer {{recipientToken}}
+
+### Alternative to accepting: decline a still pending invitation (200)
+# Do not run after acceptance: completed invitation returns 409.
+POST {{baseUrl}}/invitations/{{invitationId}}/decline
+Authorization: Bearer {{recipientToken}}
+
+### Alternative: sender cancels a still pending invitation (200)
+POST {{baseUrl}}/invitations/{{invitationId}}/cancel
+Authorization: Bearer {{senderToken}}
+
+# Chat routes and messages are not implemented yet (stage 5).

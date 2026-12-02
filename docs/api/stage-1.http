@@ -1,0 +1,17 @@
+# Infrastructure requests. Account examples are in stage-2.http.
+@baseUrl = http://127.0.0.1:3000
+
+### Process liveness — 200, { "status": "ok" }
+GET {{baseUrl}}/health/live
+
+### Database/PostGIS/migrations — 200 if ready, otherwise structured 503
+GET {{baseUrl}}/health/ready
+
+### Actual machine-readable contract
+GET {{baseUrl}}/openapi.json
+
+### Swagger HTML (development only)
+GET {{baseUrl}}/docs/
+
+### Not implemented yet — 404 RESOURCE_NOT_FOUND
+GET {{baseUrl}}/api/v1/discovery

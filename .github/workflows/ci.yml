@@ -1,0 +1,53 @@
+name: Backend checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci
+      - run: cp .env.example .env
+      - name: Types, build, HTTP and FCM contract
+        run: npm run check
+      - name: Check committed OpenAPI
+        run: npm run openapi:check
+      - name: Start isolated test services
+        run: docker compose --profile test up -d --wait db-test mailpit
+      - name: Integration tests including backup recovery
+        run: npm run test:integration
+      - name: Build and start local API
+        run: docker compose --profile app up -d --build --wait api
+      - name: Full two-account API scenario
+        run: npm run test:smoke
+      - name: Local backup and isolated restore
+        shell: bash
+        run: |
+          npm run backup:local
+          bundle=$(find .backups -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          test -n "$bundle"
+          npm run restore:check -- "$bundle"
+      - name: Container status on failure
+        if: failure()
+        run: docker compose --profile app --profile test ps -a
+      - name: Stop ephemeral CI services
+        if: always()
+        run: docker compose --profile app --profile test down --volumes

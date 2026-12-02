@@ -1,0 +1,54 @@
+@baseUrl = http://127.0.0.1:3000/api/v1
+@accessToken = replace-with-current-access-token
+@otherUserId = 11111111-1111-4111-8111-111111111111
+@conversationId = 22222222-2222-4222-8222-222222222222
+@reportKey = 33333333-3333-4333-8333-333333333333
+
+### Собственные блокировки: limit 1–50, cursor из предыдущего ответа
+GET {{baseUrl}}/me/blocks?limit=20
+Authorization: Bearer {{accessToken}}
+
+### Блокировка: 204; pending отменяются, история остаётся
+PUT {{baseUrl}}/me/blocks/{{otherUserId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{}
+
+### Снять только свою блокировку: 204
+DELETE {{baseUrl}}/me/blocks/{{otherUserId}}
+Authorization: Bearer {{accessToken}}
+
+### Жалоба: 201 received; повтор с тем же ключом/телом даёт тот же ответ
+# otherUserId должен принадлежать доступной карточке или своему контексту общения.
+# Необязательный messageId должен указывать на сообщение этого автора в вашем диалоге.
+POST {{baseUrl}}/reports
+Authorization: Bearer {{accessToken}}
+Idempotency-Key: {{reportKey}}
+Content-Type: application/json
+
+{
+  "reportedUserId": "{{otherUserId}}",
+  "reason": "spam",
+  "details": "Синтетический пример для тестирования"
+}
+
+### Только собственная отметка; первоначально metInPerson=null
+GET {{baseUrl}}/conversations/{{conversationId}}/meeting-feedback
+Authorization: Bearer {{accessToken}}
+
+### true/false; повтор того же значения сохраняет updatedAt
+PUT {{baseUrl}}/conversations/{{conversationId}}/meeting-feedback
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"metInPerson": true}
+
+### Удаление тестового аккаунта — необратимо, 204
+# Выполнять отдельно, осознанно, со своим текущим паролем.
+# После успеха все сессии отозваны, повтор старым токеном даёт 401.
+DELETE {{baseUrl}}/me
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"password": "replace-with-current-password"}

@@ -1,0 +1,93 @@
+name: vibin
+
+services:
+  mailpit:
+    image: axllent/mailpit@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+    restart: unless-stopped
+
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_USER: vibin
+      POSTGRES_PASSWORD: vibin_local_only
+      POSTGRES_DB: vibin
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibin -d vibin"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  db-test:
+    image: postgis/postgis:17-3.5
+    profiles: [test]
+    environment:
+      POSTGRES_USER: vibin_test
+      POSTGRES_PASSWORD: vibin_test_local_only
+      POSTGRES_DB: vibin_test
+    ports:
+      - "127.0.0.1:55433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibin_test -d vibin_test"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    profiles: [app]
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://vibin:vibin_local_only@db:5432/vibin
+      MAIL_WORKER_ENABLED: "false"
+      NOTIFICATION_WORKER_ENABLED: "false"
+    command: ["node", "dist/database/migrate.js", "run"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    profiles: [app]
+    environment:
+      NODE_ENV: development
+      HOST: 0.0.0.0
+      PORT: 3000
+      DOCS_ENABLED: "true"
+      DATABASE_URL: postgresql://vibin:vibin_local_only@db:5432/vibin
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      PUBLIC_BASE_URL: http://127.0.0.1:3000
+      AVATAR_DIRECTORY: /app/uploads
+      PUSH_PROVIDER: local
+      NOTIFICATION_WORKER_ENABLED: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      mailpit:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    init: true
+    volumes:
+      - avatars:/app/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres-data:
+  avatars:
+

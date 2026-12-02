@@ -1,0 +1,46 @@
+# REST Client / Postman: use a real access token from stage 2.
+# Configure two accounts with names and a shared interest. Repeat start/location
+# for each account. Dates must represent fresh samples, synchronized with server UTC.
+@baseUrl = http://127.0.0.1:3000/api/v1
+@accessToken = REPLACE_WITH_ACCESS_TOKEN
+@availabilityId = REPLACE_WITH_ID_FROM_START
+@targetUserId = REPLACE_WITH_DISCOVERY_USER_ID
+
+### Current state (200)
+GET {{baseUrl}}/me/availability
+Authorization: Bearer {{accessToken}}
+
+### Start for 30 min (201). Generate a new UUID for each new start.
+# Retries of the same attempt must retain the same UUID and body.
+POST {{baseUrl}}/me/availability
+Authorization: Bearer {{accessToken}}
+Idempotency-Key: 33333333-3333-4333-8333-333333333333
+Content-Type: application/json
+
+{"radiusMeters":100}
+
+### Send a fresh measurement (200). Synthetic test coordinates in Tashkent.
+PUT {{baseUrl}}/me/location
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"availabilityId":"{{availabilityId}}","latitude":41.2995,"longitude":69.2401,"accuracyMeters":10,"capturedAt":"{{$datetime iso8601}}"}
+
+### Discover (200); empty list means no suitable users, 409 means own state needs attention
+GET {{baseUrl}}/discovery?limit=20
+Authorization: Bearer {{accessToken}}
+
+### Individual card (200 or 404 when no longer eligible)
+GET {{baseUrl}}/discovery/users/{{targetUserId}}
+Authorization: Bearer {{accessToken}}
+
+### Change radius without extending availability (200); discard previous cursors
+PATCH {{baseUrl}}/me/availability
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{"radiusMeters":300}
+
+### Pause (204); removes stored point immediately
+DELETE {{baseUrl}}/me/availability
+Authorization: Bearer {{accessToken}}

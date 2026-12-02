@@ -1,0 +1,36 @@
+# First accept an invitation (stage 4) and copy its conversationId.
+@baseUrl = http://127.0.0.1:3000/api/v1
+@senderToken = REPLACE_WITH_SENDER_ACCESS_TOKEN
+@recipientToken = REPLACE_WITH_RECIPIENT_ACCESS_TOKEN
+@conversationId = REPLACE_WITH_CONVERSATION_ID
+
+### Conversations sorted by latest activity, total unread across ALL own conversations
+GET {{baseUrl}}/conversations?limit=20
+Authorization: Bearer {{recipientToken}}
+
+### Conversation metadata; reading it does NOT mark messages as read
+GET {{baseUrl}}/conversations/{{conversationId}}
+Authorization: Bearer {{recipientToken}}
+
+### Send (201). Reuse the SAME clientMessageId and text for a retry (200).
+# Generate a NEW UUID for each new message. Plain text, 1..2000 characters.
+POST {{baseUrl}}/conversations/{{conversationId}}/messages
+Authorization: Bearer {{senderToken}}
+Content-Type: application/json
+
+{"clientMessageId":"55555555-5555-4555-8555-555555555555","text":"Привет!"}
+
+### Latest page, items in ascending sequence; nextCursor fetches older history
+GET {{baseUrl}}/conversations/{{conversationId}}/messages?limit=20
+Authorization: Bearer {{recipientToken}}
+
+### Recovery after the LAST CONTIGUOUS stored sequence; 0 fetches from the beginning
+GET {{baseUrl}}/conversations/{{conversationId}}/messages?afterSequence=0&limit=50
+Authorization: Bearer {{recipientToken}}
+
+### Mark only a message actually displayed in the client (replace 1 if necessary)
+PUT {{baseUrl}}/conversations/{{conversationId}}/read
+Authorization: Bearer {{recipientToken}}
+Content-Type: application/json
+
+{"lastReadSequence":1}
