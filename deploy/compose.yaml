@@ -8,7 +8,10 @@
 name: vibin-staging
 
 x-api-env: &api-env
-  NODE_ENV: production
+  # development, а не production: в production backend требует STARTTLS от SMTP (requireTLS),
+  # а внутренний Mailpit работает без TLS — письма с кодами не уходили бы.
+  # Swagger и push выключены явно ниже. Для настоящего SMTP с TLS можно вернуть production.
+  NODE_ENV: development
   HOST: 0.0.0.0
   PORT: 3000
   DOCS_ENABLED: "false"
