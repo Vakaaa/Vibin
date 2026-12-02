@@ -1,0 +1,127 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/providers.dart';
+import 'core/theme/vibin_theme.dart';
+import 'core/widgets/common.dart';
+import 'core/widgets/street.dart';
+import 'features/auth/auth_screens.dart';
+import 'features/chats/chat_list_screen.dart';
+import 'features/chats/chat_screen.dart';
+import 'features/match/invitations_screen.dart';
+import 'features/match/legendary_screen.dart';
+import 'features/match/person_screen.dart';
+import 'features/onboarding/onboarding_screens.dart';
+import 'features/profile/blocked_screen.dart';
+import 'features/profile/profile_screen.dart';
+import 'features/radar/map_screen.dart';
+import 'features/radar/radar_screen.dart';
+
+/// Маршруты:
+///   /welcome, /auth/login, /auth/register, /auth/verify?email=, /auth/forgot, /auth/reset?email=
+///   /onboarding/profile, /onboarding/location
+///   /radar (таб), /radar/map, /chats (таб), /profile (таб), /profile/blocked
+///   /person/:userId, /legendary/:userId, /invitations, /chat/:conversationId
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authProvider, (_, __) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+
+  return GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final stage = ref.read(authProvider).stage;
+      final loc = state.matchedLocation;
+      final inAuth = loc == '/welcome' || loc.startsWith('/auth');
+      final inOnboarding = loc.startsWith('/onboarding');
+      switch (stage) {
+        case AuthStage.loading:
+          return loc == '/splash' ? null : '/splash';
+        case AuthStage.signedOut:
+          return inAuth ? null : '/welcome';
+        case AuthStage.needsProfile:
+          return inOnboarding ? null : '/onboarding/profile';
+        case AuthStage.signedIn:
+          // Экран геолокации — последний шаг онбординга, его не перебиваем.
+          if (loc == '/onboarding/location') return null;
+          return (inAuth || inOnboarding || loc == '/splash') ? '/radar' : null;
+      }
+    },
+    routes: [
+      GoRoute(path: '/splash', builder: (_, __) => const _Splash()),
+      GoRoute(path: '/welcome', builder: (_, __) => const WelcomeScreen()),
+      GoRoute(path: '/auth/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/auth/register', builder: (_, __) => const RegisterScreen()),
+      GoRoute(
+          path: '/auth/verify',
+          builder: (_, s) => VerifyEmailScreen(email: s.uri.queryParameters['email'] ?? '')),
+      GoRoute(path: '/auth/forgot', builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+          path: '/auth/reset', builder: (_, s) => ResetPasswordScreen(email: s.uri.queryParameters['email'] ?? '')),
+      GoRoute(path: '/onboarding/profile', builder: (_, __) => const ProfileSetupScreen()),
+      GoRoute(path: '/onboarding/location', builder: (_, __) => const LocationPermissionScreen()),
+      ShellRoute(
+        builder: (context, state, child) => _TabShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(path: '/radar', builder: (_, __) => const RadarScreen()),
+          GoRoute(path: '/chats', builder: (_, __) => const ChatListScreen()),
+          GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
+        ],
+      ),
+      GoRoute(path: '/radar/map', builder: (_, __) => const MapScreen()),
+      GoRoute(path: '/profile/blocked', builder: (_, __) => const BlockedUsersScreen()),
+      GoRoute(path: '/person/:userId', builder: (_, s) => PersonScreen(userId: s.pathParameters['userId']!)),
+      GoRoute(path: '/legendary/:userId', builder: (_, s) => LegendaryScreen(userId: s.pathParameters['userId']!)),
+      GoRoute(path: '/invitations', builder: (_, __) => const InvitationsScreen()),
+      GoRoute(
+          path: '/chat/:conversationId',
+          builder: (_, s) => ChatScreen(conversationId: s.pathParameters['conversationId']!)),
+    ],
+  );
+});
+
+class _TabShell extends ConsumerWidget {
+  final String location;
+  final Widget child;
+  const _TabShell({required this.location, required this.child});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final index = location.startsWith('/chats') ? 1 : location.startsWith('/profile') ? 2 : 0;
+    return Scaffold(
+      extendBody: true,
+      body: Stack(children: [child, const Positioned.fill(child: GrainOverlay())]),
+      bottomNavigationBar: VibinTabBar(index: index, unreadChats: ref.watch(totalUnreadProvider)),
+    );
+  }
+}
+
+class _Splash extends StatelessWidget {
+  const _Splash();
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: 'vibin', style: VibinType.display(40, color: context.vc.text)),
+            TextSpan(text: '.', style: VibinType.display(40, color: VibinPalette.coral)),
+          ])),
+        ),
+      );
+}
+
+class VibinApp extends ConsumerWidget {
+  const VibinApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
+        title: 'Vibin',
+        debugShowCheckedModeBanner: false,
+        theme: buildVibinTheme(Brightness.light),
+        darkTheme: buildVibinTheme(Brightness.dark),
+        themeMode: ref.watch(themeModeProvider),
+        routerConfig: ref.watch(routerProvider),
+      );
+}
