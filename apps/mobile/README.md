@@ -20,8 +20,8 @@ flutter analyze
 flutter run --dart-define=API_ORIGIN=http://10.0.2.2:3000
 # iOS-симулятор:
 flutter run --dart-define=API_ORIGIN=http://127.0.0.1:3000
-# Реальный телефон — только через общий адрес (ngrok / Cloudflare Tunnel / сервер):
-flutter run --dart-define=API_ORIGIN=https://<адрес>
+# Реальный телефон — тестовый стенд (коды почты: https://vibin-mail.5-223-55-57.sslip.io):
+flutter run --dart-define=API_ORIGIN=https://vibin.5-223-55-57.sslip.io
 ```
 
 Коды подтверждения почты в локальном окружении смотреть в Mailpit: http://127.0.0.1:8025.
