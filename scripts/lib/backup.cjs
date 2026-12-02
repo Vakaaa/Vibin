@@ -12,7 +12,7 @@ async function docker(args,{inputFile,outputFile}={}){
   const child=spawn('docker',args,{cwd:root,shell:false,windowsHide:true,stdio:['pipe','pipe','pipe']});
   let output='',stderr='';
   child.stderr.on('data',b=>{if(stderr.length<16000)stderr+=b.toString();});
-  const complete=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',code=>code===0?resolve():reject(new Error('Docker command failed; inspect the local container state')));});
+  const complete=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',code=>code===0?resolve():reject(new Error(`Docker command failed (docker ${args.join(' ')}): ${stderr.trim().slice(-2000)||'no stderr'}`)));});
   const work=[complete];
   if(inputFile)work.push(pipeline(createReadStream(inputFile),child.stdin));else child.stdin.end();
   if(outputFile)work.push(pipeline(child.stdout,createWriteStream(outputFile,{flags:'wx',mode:0o600})));

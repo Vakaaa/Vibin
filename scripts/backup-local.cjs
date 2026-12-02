@@ -11,12 +11,12 @@ async function main(){
   try{
     running=(await docker(['compose','ps','--status','running','--services'])).split(/\s+/).includes('api');
     await mkdir(join(directory,'avatars'),{recursive:true,mode:0o700});
-    if(running){console.log('Temporarily stopping the local Compose API for a consistent database/avatar backup');await docker(['compose','stop','api']);}
+    if(running){console.log('Temporarily stopping the local Compose API for a consistent database/avatar backup');await docker(['compose','--profile','app','stop','api']);}
     await dumpDatabase('db','vibin',join(directory,'database.dump'));
     // docker cp also works with the stopped container and its mounted volume.
     await docker(['compose','cp','api:/app/uploads/.',join(directory,'avatars')]);
     const data=await manifest(directory);await verifyBundle(directory);
     console.log(JSON.stringify({backup:directory,avatars:data.avatars.length,checksums:'verified',encrypted:false,secrets:'save AUTH_SECRET separately'}));
-  }finally{try{if(running)await docker(['compose','start','--wait','api']);}finally{await lock.close();await unlink(lockPath);}}
+  }finally{try{if(running)await docker(['compose','--profile','app','up','-d','--no-deps','--wait','api']);}finally{await lock.close();await unlink(lockPath);}}
 }
 void main().catch(error=>{console.error(error.message);process.exitCode=1;});
