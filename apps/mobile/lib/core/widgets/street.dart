@@ -75,15 +75,18 @@ class GrainOverlay extends StatelessWidget {
   /// Живое зерно (12 к/с) — только на отдельных экранах. По умолчанию статичное:
   /// полноэкранная перерисовка 12 раз в секунду заметно снижает FPS.
   final bool animated;
-  const GrainOverlay({super.key, this.opacity = 0.16, this.animated = false});
+  const GrainOverlay({super.key, this.opacity = 0.06, this.animated = false});
 
   static const _align = [Alignment(-1, -1), Alignment(0.37, -0.81), Alignment(-0.58, 0.44), Alignment(0.82, 0.13)];
 
-  Widget _layer(int f) => DecoratedBox(
+  // scale = плотность пикселей экрана: одна крупинка = один физический пиксель.
+  // При scale 1 крупинка занимала 3×3 пикселя и картинка «рябила».
+  Widget _layer(int f, double dpr) => DecoratedBox(
         decoration: BoxDecoration(
           image: DecorationImage(
             image: const AssetImage('assets/textures/grain.png'),
             repeat: ImageRepeat.repeat,
+            scale: dpr,
             alignment: _align[f],
             opacity: opacity,
             filterQuality: FilterQuality.none,
@@ -95,7 +98,10 @@ class GrainOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IgnorePointer(
         child: RepaintBoundary(
-          child: animated ? PaperTicker(frames: 4, builder: (_, f) => _layer(f)) : _layer(0),
+          child: Builder(builder: (context) {
+            final dpr = MediaQuery.devicePixelRatioOf(context);
+            return animated ? PaperTicker(frames: 4, builder: (_, f) => _layer(f, dpr)) : _layer(0, dpr);
+          }),
         ),
       );
 }

@@ -406,7 +406,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final conv = _conv;
     return Scaffold(
       backgroundColor: vc.bg,
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         SafeArea(
           child: _loading
               ? const Center(child: CircularProgressIndicator())

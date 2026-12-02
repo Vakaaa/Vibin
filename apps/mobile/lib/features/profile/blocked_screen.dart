@@ -104,7 +104,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     final vc = context.vc;
     return Scaffold(
       backgroundColor: vc.bg,
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         SafeArea(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Padding(

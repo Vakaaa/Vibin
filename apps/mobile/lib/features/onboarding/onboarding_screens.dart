@@ -149,7 +149,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
     final n = _selected.length;
 
     return Scaffold(
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         SafeArea(
           child: Column(children: [
             Expanded(
@@ -266,7 +266,7 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
             ),
           ]),
         ),
-        const Positioned.fill(child: GrainOverlay(opacity: 0.25)),
+        const Positioned.fill(child: GrainOverlay()),
       ]),
     );
   }
@@ -351,7 +351,7 @@ class _LocationPermissionScreenState extends ConsumerState<LocationPermissionScr
   Widget build(BuildContext context) {
     final vc = context.vc;
     return Scaffold(
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
@@ -444,7 +444,7 @@ class _LocationPermissionScreenState extends ConsumerState<LocationPermissionScr
             ),
           ),
         ),
-        const Positioned.fill(child: GrainOverlay(opacity: 0.25)),
+        const Positioned.fill(child: GrainOverlay()),
       ]),
     );
   }

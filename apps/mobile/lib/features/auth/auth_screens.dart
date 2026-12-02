@@ -99,7 +99,7 @@ class _AuthScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final vc = context.vc;
     return Scaffold(
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -132,7 +132,7 @@ class _AuthScaffold extends StatelessWidget {
             ),
           ),
         ),
-        const Positioned.fill(child: GrainOverlay(opacity: 0.25)),
+        const Positioned.fill(child: GrainOverlay()),
       ]),
     );
   }
@@ -320,7 +320,7 @@ class WelcomeScreen extends StatelessWidget {
     final vc = context.vc;
     const ink = Color(0xFF16171D);
     return Scaffold(
-      body: Stack(children: [
+      body: Stack(fit: StackFit.expand, children: [
         Positioned(
           right: -36,
           top: 96,
@@ -427,7 +427,7 @@ class WelcomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        const Positioned.fill(child: GrainOverlay(animated: true)),
+        const Positioned.fill(child: GrainOverlay()),
       ]),
     );
   }

@@ -93,7 +93,7 @@ class _TabShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       extendBody: true,
-      body: Stack(children: [shell, const Positioned.fill(child: GrainOverlay())]),
+      body: Stack(fit: StackFit.expand, children: [shell, const Positioned.fill(child: GrainOverlay())]),
       bottomNavigationBar: VibinTabBar(
         index: shell.currentIndex,
         unreadChats: ref.watch(totalUnreadProvider),
