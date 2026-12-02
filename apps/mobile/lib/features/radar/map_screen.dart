@@ -106,9 +106,22 @@ class _MapScreenState extends ConsumerState<MapScreen> {
           LineLayerProperties(lineColor: color, lineWidth: 3, lineDasharray: [2, 1.5]), belowLayerId: 'buildings-3d');
     } else if (_drawnRadius != radius) {
       await map.setGeoJsonSource('vibin-radius', data);
-      map.animateCamera(CameraUpdate.zoomTo(_zoomFor(radius)));
+      map.animateCamera(CameraUpdate.newCameraPosition(
+          CameraPosition(target: me, zoom: _zoomFor(radius), tilt: _pitch, bearing: _bearing)));
     }
     _drawnRadius = radius;
+  }
+
+  /// Наклон и поворот задаём явно: на iOS плагин игнорирует tilt/bearing из initialCameraPosition,
+  /// а при выключенных жестах наклона карта оставалась видом сверху.
+  Future<void> _applyCamera() async {
+    final map = _map, me = _me;
+    if (map == null || me == null) return;
+    final cam = CameraPosition(target: me, zoom: _zoom, tilt: _pitch, bearing: _bearing);
+    await map.moveCamera(CameraUpdate.newCameraPosition(cam));
+    // Повтор после первого кадра стиля — на некоторых версиях первый вызов съедается загрузкой.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    if (mounted) await map.moveCamera(CameraUpdate.newCameraPosition(cam));
   }
 
   double get _zoom => _map?.cameraPosition?.zoom ?? _zoomFor(ref.read(radarProvider).radiusMeters);
@@ -122,10 +135,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     if (now.difference(_lastZoom).inMilliseconds < 16) return;
     _lastZoom = now;
     final z = (_zoomStart + math.log(d.scale) / math.ln2).clamp(13.0, 18.5);
-    map.moveCamera(CameraUpdate.zoomTo(z));
+    map.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(target: _me!, zoom: z, tilt: _pitch, bearing: _bearing)));
   }
 
-  void _doubleTap() => _map?.animateCamera(CameraUpdate.zoomTo((_zoom + 1).clamp(13.0, 18.5)));
+  void _doubleTap() => _map?.animateCamera(CameraUpdate.newCameraPosition(
+      CameraPosition(target: _me!, zoom: (_zoom + 1).clamp(13.0, 18.5), tilt: _pitch, bearing: _bearing)));
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +174,7 @@ class _MapScreenState extends ConsumerState<MapScreen> {
               },
               onStyleLoadedCallback: () {
                 _styleReady = true;
+                _applyCamera();
                 _drawRadius();
               },
               trackCameraPosition: true,
