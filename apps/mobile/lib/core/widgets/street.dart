@@ -317,11 +317,15 @@ class HandNote extends StatelessWidget {
   final double size;
   final double rotation;
   final Color? color;
-  const HandNote(this.text, {super.key, this.size = 22, this.rotation = -4, this.color});
+  final int? maxLines;
+  const HandNote(this.text, {super.key, this.size = 22, this.rotation = -4, this.color, this.maxLines});
 
   @override
   Widget build(BuildContext context) => Transform.rotate(
         angle: rotation * math.pi / 180,
-        child: Text(text, style: VibinType.hand(size, color: color ?? context.vc.signalText)),
+        child: Text(text,
+            maxLines: maxLines,
+            overflow: maxLines == null ? null : TextOverflow.ellipsis,
+            style: VibinType.hand(size, color: color ?? context.vc.signalText)),
       );
 }

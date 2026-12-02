@@ -86,7 +86,8 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
             await _loadInvites();
           },
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+            // Низ: высота плавающего таббара (extendBody даёт её в padding.bottom) + запас.
+            padding: EdgeInsets.fromLTRB(16, 16, 16, math.max(110.0, MediaQuery.paddingOf(context).bottom + 20)),
             children: [
               _Header(name: profile?.displayName ?? '', id: profile?.id ?? '', avatarUrl: profile?.avatarUrl,
                   invites: ref.watch(incomingInvitesProvider)),
@@ -264,11 +265,16 @@ class _Hero extends StatelessWidget {
                 depth: 0.6,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   SizedBox(
-                    width: 210,
-                    child: Text(headline, style: VibinType.display(28, color: vc.onPastel)),
+                    // Доля ширины, а не 210 pt: место под звёздочку справа на любом экране.
+                    width: math.min(260.0, MediaQuery.sizeOf(context).width * 0.56),
+                    child: Text(headline,
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(28, color: vc.onPastel)),
                   ),
                   const SizedBox(height: 6),
-                  Text(sub, style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
                   const Spacer(),
                   Row(children: [
                     if (active && stack.isNotEmpty)
@@ -382,12 +388,16 @@ class _RadiusPills extends StatelessWidget {
                       border: Border.all(color: r == selected ? vc.text : vc.line2, width: 2),
                     ),
                     alignment: Alignment.center,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Text('радиус',
                           style: VibinType.ui(10, color: (r == selected ? vc.bg : vc.text).withValues(alpha: 0.7))),
                       Text(r >= 1000 ? '1 км' : '$r м',
                           style: VibinType.display(14, color: r == selected ? vc.bg : vc.text, weight: FontWeight.w700)),
                     ]),
+                    ),
                   ),
                 ),
               ),
@@ -416,18 +426,22 @@ class _Bento extends StatelessWidget {
               color: VibinPalette.peach,
               padding: const EdgeInsets.all(14),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('РАДАР', style: VibinType.label(context.vc.onPastel)),
+                Text('РАДАР', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(context.vc.onPastel)),
                 Expanded(
                   child: Center(
-                    child: Sonar(
-                      people: state.active ? state.cards : const [],
-                      active: state.active,
-                      size: 150,
+                    // На узких экранах (375 pt) колонка уже 150 — масштабируем вниз.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Sonar(
+                        people: state.active ? state.cards : const [],
+                        active: state.active,
+                        size: 150,
+                      ),
                     ),
                   ),
                 ),
                 HandNote(state.active ? 'нажми — откроется карта' : 'включи радар',
-                    size: 19, color: context.vc.onPastel),
+                    size: 19, color: context.vc.onPastel, maxLines: 2),
               ]),
             ),
           ),
@@ -447,17 +461,21 @@ class _Bento extends StatelessWidget {
                   Container(
                     padding: const EdgeInsets.only(bottom: 4),
                     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: VibinPalette.newsInk, width: 2))),
-                    child: Text('ВЕСТИ РАЙОНА', style: VibinType.stamp(10, color: VibinPalette.newsInk)),
+                    child: Text('ВЕСТИ РАЙОНА', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.stamp(10, color: VibinPalette.newsInk)),
                   ),
                   const SizedBox(height: 4),
-                  Text('Ты здесь не один.', style: VibinType.news(17, color: VibinPalette.newsInk)),
-                  Text(
+                  Text('Ты здесь не один.',
+                      maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.news(17, color: VibinPalette.newsInk)),
+                  // Flexible: на 375 pt текст не влезает в половину бенто по высоте.
+                  Flexible(
+                    child: Text(
                       state.active
                           ? '${state.matchingUsersCount} ${_plural(state.matchingUsersCount, 'человек', 'человека', 'человек')} с твоим вайбом в радиусе ${state.radiusMeters >= 1000 ? '1 км' : '${state.radiusMeters} м'}'
                           : 'Включи радар — и узнаешь, кто рядом',
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: VibinType.news(11, italic: true, weight: FontWeight.w400, color: const Color(0xFF3A3A3A))),
+                  ),
                 ]),
               ),
             ),
@@ -484,16 +502,22 @@ class _BestTile extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: c == null
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('СОВПАДЕНИЕ', style: VibinType.label(vc.onPastel)),
+                Text('СОВПАДЕНИЕ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(vc.onPastel)),
                 const Spacer(),
-                Text('Пока пусто', style: VibinType.display(18, color: vc.onPastel)),
+                Text('Пока пусто', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(18, color: vc.onPastel)),
               ])
             : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Flexible(child: Text('СОВПАДЕНИЕ', style: VibinType.label(vc.onPastel))),
+                  Flexible(
+                      child: Text('СОВПАДЕНИЕ',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(vc.onPastel))),
                   const SizedBox(width: 6),
-                  StickerIn(
+                  // «ЛЕГЕНДАРНЫЙ» шире половины плитки на 375 pt — ужимаем, а не выталкиваем.
+                  Flexible(
+                    child: StickerIn(
                     rotation: -6,
+                    child: FittedBox(
+                    fit: BoxFit.scaleDown,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                       decoration: BoxDecoration(color: rarityColor(c.rarity), borderRadius: BorderRadius.circular(4)),
@@ -501,13 +525,19 @@ class _BestTile extends StatelessWidget {
                           style: VibinType.stamp(8,
                               color: c.rarity == Rarity.common ? VibinColors.dark.text : vc.onPastel)),
                     ),
+                    ),
+                  ),
                   ),
                 ]),
                 const Spacer(),
                 DepthLayer(
                   depth: 1,
-                  child: Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount} общ.',
-                      style: VibinType.display(30, color: vc.onPastel)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount} общ.',
+                        style: VibinType.display(30, color: vc.onPastel)),
+                  ),
                 ),
                 Text('${c.displayName} · ${proximityTitle(c.proximity)}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w800)),
@@ -563,7 +593,8 @@ class _SonarState extends State<Sonar> with SingleTickerProviderStateMixin {
     final reduce = MediaQuery.of(context).disableAnimations;
     return Semantics(
       label: widget.active ? 'Радар: ${widget.people.length} рядом' : 'Радар выключен',
-      child: AnimatedBuilder(
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
         animation: _c,
         builder: (_, __) => CustomPaint(
           size: Size.square(widget.size),
@@ -578,6 +609,7 @@ class _SonarState extends State<Sonar> with SingleTickerProviderStateMixin {
             ink: const Color(0xFF16171D),
           ),
         ),
+      ),
       ),
     );
   }
@@ -697,7 +729,7 @@ class _PersonRow extends StatelessWidget {
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(15, color: vc.text, weight: FontWeight.w800)),
                     ),
                     const SizedBox(width: 6),
-                    Text('· ${proximityTitle(c.proximity)}', style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
+                    Text('· ${proximityTitle(c.proximity)}', maxLines: 1, style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
                   ]),
                   const SizedBox(height: 6),
                   Wrap(spacing: 6, runSpacing: 6, children: [

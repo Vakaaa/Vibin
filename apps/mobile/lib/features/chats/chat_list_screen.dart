@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -157,8 +158,17 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                       TextSpan(text: 'Чаты', style: VibinType.display(34, color: vc.text)),
                       TextSpan(text: '.', style: VibinType.display(34, color: vc.signal)),
                     ])),
-                    const Spacer(),
-                    const Padding(padding: EdgeInsets.only(bottom: 6), child: HandNote('пишите и встречайтесь', size: 20)),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(bottom: 6),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: HandNote('пишите и встречайтесь', size: 20),
+                        ),
+                      ),
+                    ),
                   ]),
                 ),
               ),
@@ -170,7 +180,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                       Text('СЕЙЧАС РЯДОМ', style: VibinType.label(vc.muted)),
                       const SizedBox(height: 10),
                       SizedBox(
-                        height: 92,
+                        height: 100,
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: _nearby.length,
@@ -214,7 +224,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                 )
               else
                 SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 112),
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, math.max(112.0, MediaQuery.paddingOf(context).bottom + 20)),
                   sliver: SliverList.separated(
                     itemCount: _items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 8),
@@ -222,6 +232,7 @@ class _ChatListScreenState extends ConsumerState<ChatListScreen> {
                       final c = _items[i];
                       _ensureMet(c.id);
                       return _ConversationRow(
+                        key: ValueKey(c.id),
                         conversation: c,
                         met: _met[c.id] == true,
                         myId: ref.read(apiProvider).session?.userId,
@@ -272,7 +283,8 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
       label: c.displayName,
       child: GestureDetector(
         onTap: widget.onTap,
-        child: AnimatedBuilder(
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
           animation: _c,
           builder: (_, child) {
             final t = reduce ? 0.5 : Curves.easeInOut.transform((_c.value + widget.phase) % 1);
@@ -315,6 +327,7 @@ class _NearbyTokenState extends State<_NearbyToken> with SingleTickerProviderSta
             ),
           ]),
         ),
+        ),
       ),
     );
   }
@@ -325,7 +338,7 @@ class _ConversationRow extends StatefulWidget {
   final bool met;
   final String? myId;
   final VoidCallback onTap;
-  const _ConversationRow({required this.conversation, required this.met, required this.myId, required this.onTap});
+  const _ConversationRow({super.key, required this.conversation, required this.met, required this.myId, required this.onTap});
 
   @override
   State<_ConversationRow> createState() => _ConversationRowState();
@@ -404,7 +417,7 @@ class _ConversationRowState extends State<_ConversationRow> {
               ),
               const SizedBox(width: 8),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(_time(last?.createdAt ?? c.createdAt), style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
+                Text(_time(last?.createdAt ?? c.createdAt), maxLines: 1, style: VibinType.ui(12, color: vc.muted, weight: FontWeight.w700)),
                 const SizedBox(height: 6),
                 if (c.unreadCount > 0)
                   Container(

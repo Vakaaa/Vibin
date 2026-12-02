@@ -40,6 +40,7 @@ class _MapScreenState extends ConsumerState<MapScreen> with SingleTickerProvider
   Future<void> _locate() async {
     setState(() => _error = null);
     final perm = await LocationService.check(request: true);
+    if (!mounted) return;
     if (perm != GeoPermission.granted) {
       setState(() => _error = perm == GeoPermission.serviceOff
           ? 'Включи геолокацию на телефоне'
@@ -109,9 +110,11 @@ class _MapScreenState extends ConsumerState<MapScreen> with SingleTickerProvider
                   point: _me!,
                   width: 180,
                   height: 180,
-                  child: AnimatedBuilder(
-                    animation: _pulse,
-                    builder: (_, __) => _MePin(t: reduce ? 0.0 : _pulse.value, color: vc.signal),
+                  child: RepaintBoundary(
+                    child: AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (_, __) => _MePin(t: reduce ? 0.0 : _pulse.value, color: vc.signal),
+                    ),
                   ),
                 ),
               ]),
@@ -148,10 +151,16 @@ class _MapScreenState extends ConsumerState<MapScreen> with SingleTickerProvider
                 ),
               ),
               const SizedBox(width: 12),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: 'Карта', style: VibinType.display(26, color: vc.text)),
-                TextSpan(text: '.', style: VibinType.display(26, color: vc.signal)),
-              ])),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: 'Карта', style: VibinType.display(26, color: vc.text)),
+                    TextSpan(text: '.', style: VibinType.display(26, color: vc.signal)),
+                  ])),
+                ),
+              ),
             ]),
           ),
         ),
@@ -172,7 +181,10 @@ class _MapScreenState extends ConsumerState<MapScreen> with SingleTickerProvider
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.lock_outline_rounded, size: 14, color: vc.text),
                   const SizedBox(width: 6),
-                  Text('Показываем зону, а не точку', style: VibinType.ui(12, color: vc.text, weight: FontWeight.w700)),
+                  Flexible(
+                    child: Text('Показываем зону, а не точку',
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(12, color: vc.text, weight: FontWeight.w700)),
+                  ),
                 ]),
               ),
               const SizedBox(height: 10),
@@ -213,15 +225,15 @@ class _MePin extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget ring(double phase) {
       final v = (t + phase) % 1.0;
-      return Opacity(
-        opacity: (1 - v).clamp(0.0, 1.0) * 0.9,
-        child: Transform.scale(
-          scale: 0.3 + 0.7 * v,
-          child: Container(
-            width: 180,
-            height: 180,
-            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: color, width: 2.5)),
-          ),
+      // Прозрачность через цвет обводки, а не Opacity-слой на каждый кадр.
+      return Transform.scale(
+        scale: 0.3 + 0.7 * v,
+        child: Container(
+          width: 180,
+          height: 180,
+          decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color.withValues(alpha: (1 - v).clamp(0.0, 1.0) * 0.9), width: 2.5)),
         ),
       );
     }

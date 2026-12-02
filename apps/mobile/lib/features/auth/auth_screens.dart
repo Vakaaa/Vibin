@@ -362,7 +362,7 @@ class WelcomeScreen extends StatelessWidget {
                               child: Container(
                                 color: VibinPalette.lavender,
                                 padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-                                child: Text('САМОЕ', style: VibinType.display(38, color: ink)),
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('САМОЕ', style: VibinType.display(38, color: ink))),
                               ),
                             ),
                           ),
@@ -373,8 +373,11 @@ class WelcomeScreen extends StatelessWidget {
                               clipper: const TornClipper(seed: 7, jag: 4),
                               child: Newsprint(
                                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-                                child: Text('страшное —',
-                                    style: VibinType.news(34, color: VibinPalette.newsInk, italic: true)),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text('страшное —',
+                                      style: VibinType.news(34, color: VibinPalette.newsInk, italic: true)),
+                                ),
                               ),
                             ),
                           ),
@@ -386,7 +389,7 @@ class WelcomeScreen extends StatelessWidget {
                               child: Container(
                                 color: VibinPalette.coral,
                                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
-                                child: Text('НАЧАТЬ.', style: VibinType.display(40, color: ink)),
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('НАЧАТЬ.', style: VibinType.display(40, color: ink))),
                               ),
                             ),
                           ),

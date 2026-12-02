@@ -73,7 +73,12 @@ class _PersonScreenState extends ConsumerState<PersonScreen> {
                               label: 'Закрыть',
                               onTap: () => context.canPop() ? context.pop() : context.go('/radar')),
                           const Spacer(),
-                          HandNote('только что!', size: 22, color: vc.signalText),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: HandNote('только что!', size: 22, color: vc.signalText),
+                            ),
+                          ),
                           const SizedBox(width: 8),
                           SafetyMenu(userId: c.userId, name: c.displayName),
                         ]),
@@ -160,11 +165,18 @@ class RansomHeadline extends StatelessWidget {
     Widget scrap(String t, Color bg, TextStyle st, double rot, int seed, int i) => StickerIn(
           rotation: rot,
           delay: Duration(milliseconds: 60 + i * 110),
-          child: ClipPath(
+          // Слово-клочок не шире строки: при крупном шрифте/узком экране ужимается.
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 40),
+            child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: ClipPath(
             clipper: TornClipper(seed: seed, jag: 5),
             child: bg == VibinPalette.newsprint
                 ? Newsprint(padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: Text(t, style: st))
                 : Container(color: bg, padding: const EdgeInsets.fromLTRB(12, 4, 12, 6), child: Text(t, style: st)),
+          ),
+            ),
           ),
         );
     return Wrap(
@@ -201,12 +213,20 @@ class _ProfileCard extends StatelessWidget {
             child: DepthLayer(
               depth: 0.5,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(c.displayName, style: VibinType.display(21, color: vc.onPastel, weight: FontWeight.w700)),
+                Text(c.displayName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: VibinType.display(21, color: vc.onPastel, weight: FontWeight.w700)),
                 const SizedBox(height: 4),
                 Row(children: [
                   Icon(Icons.place_outlined, size: 16, color: vc.onPastel),
                   const SizedBox(width: 4),
-                  Text(proximityTitle(c.proximity), style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
+                  Flexible(
+                    child: Text(proximityTitle(c.proximity),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: VibinType.ui(13, color: vc.onPastel, weight: FontWeight.w700)),
+                  ),
                 ]),
                 if (c.bio.isNotEmpty) ...[
                   const SizedBox(height: 6),
@@ -219,8 +239,14 @@ class _ProfileCard extends StatelessWidget {
           DepthLayer(
             depth: 1.2,
             child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount}',
-                  style: VibinType.display(30, color: vc.onPastel)),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.24),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(c.matchScore != null ? '${c.matchScore}%' : '${c.commonInterestCount}',
+                      style: VibinType.display(30, color: vc.onPastel)),
+                ),
+              ),
               Text(c.matchScore != null ? 'совпадение' : 'общих', style: VibinType.ui(11, color: vc.onPastel, weight: FontWeight.w800)),
               const SizedBox(height: 6),
               Container(
@@ -259,7 +285,10 @@ class _InterestGrid extends StatelessWidget {
               color: categoryColor(i.category),
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Text(categoryTitle(i.category).toUpperCase(), style: VibinType.label(vc.onPastel).copyWith(fontSize: 10)),
+                Text(categoryTitle(i.category).toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: VibinType.label(vc.onPastel).copyWith(fontSize: 10)),
                 const SizedBox(height: 4),
                 DepthLayer(
                   depth: 1,
@@ -417,7 +446,8 @@ class _InviteActionsState extends ConsumerState<InviteActions> {
             borderRadius: BorderRadius.circular(VibinRadius.pill),
             border: Border.all(color: vc.line2, width: 2, style: BorderStyle.solid),
           ),
-          child: Text('Ждём ответа$t', style: VibinType.ui(16, color: vc.text, weight: FontWeight.w800)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Ждём ответа$t', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(16, color: vc.text, weight: FontWeight.w800)),
         ));
         children.add(const SizedBox(height: 10));
         children.add(VibinButton('Отменить приглашение',
@@ -544,8 +574,11 @@ Future<void> showReportSheet(BuildContext context, WidgetRef ref,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(VibinRadius.card))),
     builder: (sheet) => StatefulBuilder(
       builder: (sheet, setS) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(sheet).viewInsets.bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        padding: EdgeInsets.only(bottom: MediaQuery.of(sheet).viewInsets.bottom),
+        // Скролл: с открытой клавиатурой на 375×667 лист не помещается.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Пожаловаться на $name', style: VibinType.display(18, color: sheet.vc.text, weight: FontWeight.w700)),
           const SizedBox(height: 12),
           for (final r in ReportReason.values)
@@ -587,8 +620,11 @@ Future<void> showReportSheet(BuildContext context, WidgetRef ref,
                 }
               }),
         ]),
+        ),
       ),
     ),
   );
-  details.dispose();
+  // Лист ещё анимирует закрытие и может перестроиться (клавиатура уходит) —
+  // dispose сразу ломает TextField («used after being disposed»).
+  Future.delayed(const Duration(milliseconds: 500), details.dispose);
 }

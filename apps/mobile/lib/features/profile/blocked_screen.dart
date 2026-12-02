@@ -117,7 +117,11 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                 ),
                 const SizedBox(width: 14),
                 Expanded(
-                  child: Text('Заблокированные', style: VibinType.display(22, color: vc.text, weight: FontWeight.w700)),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text('Заблокированные', style: VibinType.display(22, color: vc.text, weight: FontWeight.w700)),
+                  ),
                 ),
               ]),
             ),
@@ -162,12 +166,15 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                                             overflow: TextOverflow.ellipsis,
                                             style: VibinType.ui(15, color: vc.text, weight: FontWeight.w800)),
                                       ),
-                                      VibinButton(
-                                        'Разблокировать',
-                                        kind: VibinButtonKind.outline,
-                                        expand: false,
-                                        loading: _busy.contains(u.userId),
-                                        onPressed: () => _unblock(u),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: VibinButton(
+                                          'Разблокировать',
+                                          kind: VibinButtonKind.outline,
+                                          expand: false,
+                                          loading: _busy.contains(u.userId),
+                                          onPressed: () => _unblock(u),
+                                        ),
                                       ),
                                     ]),
                                   );

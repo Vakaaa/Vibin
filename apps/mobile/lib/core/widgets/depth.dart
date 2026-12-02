@@ -49,18 +49,26 @@ class _TiltCardState extends State<TiltCard> {
   double _gx = 0, _gy = 0;
   bool _pressed = false;
   StreamSubscription<GyroscopeEvent>? _sub;
+  final Stopwatch _since = Stopwatch()..start();
 
   @override
   void initState() {
     super.initState();
     if (widget.gyro) {
-      _sub = gyroscopeEventStream().listen((e) {
+      _sub = gyroscopeEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
         if (!mounted) return;
         // Интегрируем угловую скорость с затуханием — мягкий «плавающий» наклон.
-        setState(() {
-          _gx = (_gx * 0.92 + e.x * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
-          _gy = (_gy * 0.92 + e.y * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
-        });
+        // Поля обновляем на каждом событии, а перестраиваемся не чаще ~60 Гц
+        // и только при заметном изменении (иначе дёргается/мерцает).
+        final nx = (_gx * 0.92 + e.x * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
+        final ny = (_gy * 0.92 + e.y * 1.4).clamp(-widget.maxTilt, widget.maxTilt);
+        final changed = (nx - _gx).abs() > 0.05 || (ny - _gy).abs() > 0.05;
+        _gx = nx;
+        _gy = ny;
+        if (changed && _since.elapsedMilliseconds >= 16) {
+          _since.reset();
+          setState(() {});
+        }
       });
     }
   }
@@ -194,7 +202,8 @@ class _ClayAsteriskState extends State<ClayAsterisk> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     final reduce = MediaQuery.of(context).disableAnimations || !widget.float;
-    return AnimatedBuilder(
+    return RepaintBoundary(
+      child: AnimatedBuilder(
       animation: _c,
       builder: (_, __) {
         final t = reduce ? 0.5 : Curves.easeInOut.transform(_c.value);
@@ -212,6 +221,7 @@ class _ClayAsteriskState extends State<ClayAsterisk> with SingleTickerProviderSt
           ),
         );
       },
+      ),
     );
   }
 }

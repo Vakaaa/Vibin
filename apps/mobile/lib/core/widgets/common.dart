@@ -70,7 +70,8 @@ class VibinAvatar extends StatelessWidget {
         shape: BoxShape.circle,
         color: avatarColor(id),
         border: ring == null ? null : Border.all(color: ring!, width: 3),
-        image: u == null ? null : DecorationImage(image: NetworkImage(u), fit: BoxFit.cover),
+        // onError: битая ссылка не кидает исключение — остаётся пастельный круг.
+        image: u == null ? null : DecorationImage(image: NetworkImage(u), fit: BoxFit.cover, onError: (_, __) {}),
       ),
       alignment: Alignment.center,
       child: u == null

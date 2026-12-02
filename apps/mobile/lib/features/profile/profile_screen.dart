@@ -52,7 +52,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ]),
       ),
     );
-    if (action == null) return;
+    if (action == null || !mounted) return;
     setState(() => _avatarBusy = true);
     try {
       final api = ref.read(apiProvider);
@@ -81,8 +81,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       backgroundColor: vc.surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(VibinRadius.card))),
       builder: (c) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(c).viewInsets.bottom),
-        child: SafeArea(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(c).viewInsets.bottom),
+        // Скролл: с клавиатурой лист не помещается на 375×667.
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('О себе', style: VibinType.display(20, color: vc.text)),
             const SizedBox(height: 14),
@@ -112,6 +115,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             const SizedBox(height: 12),
             VibinButton('Сохранить', onPressed: () => Navigator.pop(c, true)),
           ]),
+          ),
         ),
       ),
     );
@@ -253,7 +257,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               await ref.read(myProfileProvider.future);
             },
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 20, 20, 112),
+              padding: EdgeInsets.fromLTRB(20, 20, 20, math.max(112.0, MediaQuery.paddingOf(context).bottom + 20)),
               children: [
                 _header(p),
                 const SizedBox(height: 22),
@@ -324,7 +328,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           Text(p.displayName.isEmpty ? 'Без имени' : p.displayName,
               maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(22, color: vc.text, weight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('$count ${_plural(count)} в профиле', style: VibinType.ui(13, color: vc.muted, weight: FontWeight.w600)),
+          Text('$count ${_plural(count)} в профиле', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(13, color: vc.muted, weight: FontWeight.w600)),
           if (p.bio.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(p.bio, maxLines: 3, overflow: TextOverflow.ellipsis, style: VibinType.ui(14, color: vc.text)),
@@ -350,18 +354,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final vc = context.vc;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Stack(clipBehavior: Clip.none, children: [
-        Text.rich(TextSpan(children: [
-          TextSpan(text: 'Твой вайб', style: VibinType.display(30, color: vc.text)),
-          TextSpan(text: '.', style: VibinType.display(30, color: vc.signal)),
-        ])),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: 'Твой вайб', style: VibinType.display(30, color: vc.text)),
+            TextSpan(text: '.', style: VibinType.display(30, color: vc.signal)),
+          ])),
+        ),
         Positioned(
           left: -4,
           bottom: -12,
-          child: BoilingStroke(
+          child: RepaintBoundary(
+            child: BoilingStroke(
             pathFor: Scribbles.underline,
             color: vc.signal,
             width: 4,
             size: const Size(210, 14),
+          ),
           ),
         ),
       ]),
@@ -399,8 +409,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
-                        Text(categoryTitle(cat).toUpperCase(), style: VibinType.label(context.vc.onPastel)),
-                        const Spacer(),
+                        Expanded(
+                          child: Text(categoryTitle(cat).toUpperCase(),
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.label(context.vc.onPastel)),
+                        ),
+                        const SizedBox(width: 8),
                         Text('${byCat[cat]!.where((i) => sel.contains(i.id)).length}/${byCat[cat]!.length}',
                             style: VibinType.display(12, color: context.vc.onPastel, weight: FontWeight.w700)),
                       ]),
@@ -458,6 +471,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 borderRadius: BorderRadius.circular(VibinRadius.pill),
               ),
               child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: VibinType.ui(14, color: active ? VibinPalette.butter : const Color(0xFF16171D), weight: FontWeight.w800)),
             ),
           ),

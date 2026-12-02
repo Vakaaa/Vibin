@@ -33,6 +33,9 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
   late final AnimationController _seq = AnimationController(vsync: this, duration: const Duration(milliseconds: 3300));
   // Постоянные плавные циклы: блики, пыль, тряска.
   late final AnimationController _loop = AnimationController(vsync: this, duration: const Duration(seconds: 6))..repeat();
+  // Появление кнопок внизу (FadeTransition вместо Opacity в AnimatedBuilder).
+  late final Animation<double> _actionsFade =
+      CurvedAnimation(parent: _seq, curve: const Interval(0.85, 1, curve: Curves.easeOut));
   bool _hapticDone = false;
   bool _lampDip = false; // редкое мерцание лампы (ступенчатое)
   Timer? _flicker;
@@ -100,13 +103,15 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
       body: Stack(children: [
         // Прожектор (включается в момент вспышки).
         Positioned.fill(
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_seq, _loop]),
-            builder: (_, __) => CustomPaint(
-              painter: _SpotlightPainter(
-                on: _lampOpacity(_seq.value) * (_lampDip ? 0.82 : 1),
-                t: _loop.value,
-                dark: context.isDark,
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_seq, _loop]),
+              builder: (_, __) => CustomPaint(
+                painter: _SpotlightPainter(
+                  on: _lampOpacity(_seq.value) * (_lampDip ? 0.82 : 1),
+                  t: _loop.value,
+                  dark: context.isDark,
+                ),
               ),
             ),
           ),
@@ -156,15 +161,16 @@ class _LegendaryScreenState extends ConsumerState<LegendaryScreen> with TickerPr
                             ),
                           ),
                         ))
-                  : AnimatedBuilder(
-                      animation: Listenable.merge([_seq, _loop]),
-                      builder: (_, __) => _Stage(card: c, seq: _seq.value, loop: _loop.value),
+                  : RepaintBoundary(
+                      child: AnimatedBuilder(
+                        animation: Listenable.merge([_seq, _loop]),
+                        builder: (_, __) => _Stage(card: c, seq: _seq.value, loop: _loop.value),
+                      ),
                     ),
             ),
             if (c != null)
-              AnimatedBuilder(
-                animation: _seq,
-                builder: (_, child) => Opacity(opacity: Curves.easeOut.transform(((_seq.value - 0.85) / 0.15).clamp(0.0, 1.0)), child: child),
+              FadeTransition(
+                opacity: _actionsFade,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -220,15 +226,21 @@ class _Stage extends StatelessWidget {
           opacity: 1 - mysteryOut,
           child: Transform.scale(
             scale: 1 + mysteryOut * 0.4,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
               Transform.rotate(
                 angle: math.sin(loop * 2 * math.pi * 9) * 0.09 * (seq < 0.5 ? 1 : 0.4),
                 child: _MysteryBall(color: categoryColor(type), loop: loop),
               ),
               const SizedBox(height: 22),
-              Text('Что-то легендарное', style: VibinType.display(22, color: vc.text)),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width - 32),
+                child: Text('Что-то легендарное', textAlign: TextAlign.center, style: VibinType.display(22, color: vc.text)),
+              ),
               HandNote('совсем рядом…', rotation: -2, color: categoryColor(type)),
             ]),
+            ),
           ),
         ),
       if (cardT > 0)
@@ -240,13 +252,19 @@ class _Stage extends StatelessWidget {
               ..setEntry(3, 2, 0.001)
               ..rotateY((1 - cardSpring) * math.pi)
               ..scale(0.4 + 0.6 * cardSpring),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('ПОЯВИЛСЯ ЛЕГЕНДАРНЫЙ', style: VibinType.label(vc.muted)),
-              const SizedBox(height: 2),
-              Text('${archetype(type)}!', style: VibinType.display(20, color: categoryColor(type))),
-              const SizedBox(height: 12),
-              SizedBox(width: 300, child: _Slab(card: card, type: type, loop: loop)),
-            ]),
+            // Карточка ~500 pt высотой: на 375×667 не помещается — уменьшаем целиком.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Text('ПОЯВИЛСЯ ЛЕГЕНДАРНЫЙ', style: VibinType.label(vc.muted)),
+                const SizedBox(height: 2),
+                Text('${archetype(type)}!', style: VibinType.display(20, color: categoryColor(type))),
+                const SizedBox(height: 12),
+                SizedBox(
+                    width: math.min(300.0, MediaQuery.sizeOf(context).width - 48),
+                    child: _Slab(card: card, type: type, loop: loop)),
+              ]),
+            ),
           ),
         ),
       if (flash > 0)
@@ -383,11 +401,12 @@ class _Slab extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('2026 VIBIN · ЛЕГЕНДАРНЫЙ МЭТЧ', style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
+                    Text('2026 VIBIN · ЛЕГЕНДАРНЫЙ МЭТЧ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
                     Text('${archetype(type).toUpperCase()} — HOLO', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
-                    Text('1-Е ИЗДАНИЕ', style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
+                    Text('1-Е ИЗДАНИЕ', maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
                   ]),
                 ),
+                const SizedBox(width: 6),
                 Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   Text('VIBIN GRADED', style: VibinType.stamp(8, color: ink)),
                   Text('VIBE $grade', style: VibinType.display(14, color: ink)),
@@ -509,11 +528,16 @@ class _TcgCard extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   decoration: BoxDecoration(border: Border(top: BorderSide(color: ink.withValues(alpha: 0.15)))),
-                  child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    Text('слабость: спойлеры', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
-                    Text('сопр.: паузы −30', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
-                    Text('до встречи: ●●●', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
-                  ]),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('слабость: спойлеры', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
+                      const SizedBox(width: 10),
+                      Text('сопр.: паузы −30', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
+                      const SizedBox(width: 10),
+                      Text('до встречи: ●●●', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
+                    ]),
+                  ),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
@@ -526,8 +550,13 @@ class _TcgCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                  Text('★★★ ЛЕГЕНДАРНЫЙ', style: VibinType.ui(9, color: ink, weight: FontWeight.w800)),
-                  Text('Илл.: Vibin Studio · ©2026', style: VibinType.ui(9, color: ink, weight: FontWeight.w700)),
+                  Flexible(
+                      child: Text('★★★ ЛЕГЕНДАРНЫЙ',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w800))),
+                  const SizedBox(width: 6),
+                  Flexible(
+                      child: Text('Илл.: Vibin Studio · ©2026',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(9, color: ink, weight: FontWeight.w700))),
                 ]),
               ]),
             ),

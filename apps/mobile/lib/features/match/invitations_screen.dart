@@ -134,10 +134,16 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                   label: 'Назад',
                   onTap: () => context.canPop() ? context.pop() : context.go('/radar')),
               const SizedBox(width: 12),
-              Text.rich(TextSpan(children: [
-                TextSpan(text: 'Приглашения', style: VibinType.display(26, color: vc.text)),
-                TextSpan(text: '.', style: VibinType.display(26, color: vc.signal)),
-              ])),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(text: 'Приглашения', style: VibinType.display(26, color: vc.text)),
+                    TextSpan(text: '.', style: VibinType.display(26, color: vc.signal)),
+                  ])),
+                ),
+              ),
             ]),
           ),
           Padding(
@@ -164,7 +170,10 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                             borderRadius: BorderRadius.circular(VibinRadius.pill),
                             border: Border.all(color: _incoming == dir ? vc.text : vc.line2, width: 2),
                           ),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: Text(dir ? 'Входящие' : 'Исходящие',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: VibinType.ui(14, color: _incoming == dir ? vc.bg : vc.text, weight: FontWeight.w800)),
                         ),
                       ),
@@ -183,12 +192,18 @@ class _InvitationsScreenState extends ConsumerState<InvitationsScreen> {
                       : list.isEmpty
                           ? ListView(children: [
                               const SizedBox(height: 100),
-                              Center(
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
                                 child: Text(_incoming ? 'Пока никто не позвал' : 'Ты ещё никого не приглашал(а)',
+                                    textAlign: TextAlign.center,
                                     style: VibinType.display(18, color: vc.text, weight: FontWeight.w700)),
                               ),
                               const SizedBox(height: 8),
-                              Center(child: Text('Включи радар — свои найдутся', style: VibinType.ui(14, color: vc.muted))),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 24),
+                                child: Text('Включи радар — свои найдутся',
+                                    textAlign: TextAlign.center, style: VibinType.ui(14, color: vc.muted)),
+                              ),
                             ])
                           : NotificationListener<ScrollNotification>(
                               onNotification: (n) {
@@ -280,7 +295,8 @@ class _InviteRow extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(other.displayName, style: VibinType.ui(15, color: vc.text, weight: FontWeight.w800)),
+                Text(other.displayName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(15, color: vc.text, weight: FontWeight.w800)),
                 Text(_status(),
                     style: VibinType.ui(12, color: pending ? vc.signalText : vc.muted, weight: FontWeight.w700)),
               ]),

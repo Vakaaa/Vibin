@@ -481,6 +481,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
             child: Column(children: [
               Text('ВЫ ПОЗНАКОМИЛИСЬ · ${DateFormat('d MMMM', 'ru').format(conv.createdAt)}',
+                  textAlign: TextAlign.center,
                   style: VibinType.stamp(10, color: VibinPalette.newsInk)),
               const SizedBox(height: 4),
               Text('Начни с общего интереса', style: VibinType.news(14, color: VibinPalette.newsInk, italic: true)),
@@ -526,7 +527,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         color: VibinPalette.peach,
         child: _met == null
             ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Встретились вживую?', style: VibinType.display(19, color: vc.onPastel)),
+                Text('Встретились вживую?', maxLines: 2, overflow: TextOverflow.ellipsis, style: VibinType.display(19, color: vc.onPastel)),
                 const SizedBox(height: 4),
                 Text('Отметку видишь только ты.', style: VibinType.ui(13, color: vc.onPastel)),
                 const SizedBox(height: 12),
@@ -573,14 +574,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       if (_input.text.isEmpty)
         SizedBox(
-          height: 44,
+          height: 48,
           child: ListView.separated(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             scrollDirection: Axis.horizontal,
             itemCount: ice.length,
             separatorBuilder: (_, __) => const SizedBox(width: 8),
             itemBuilder: (_, i) => ActionChip(
-              label: Text(ice[i], style: VibinType.ui(13, color: vc.text, weight: FontWeight.w700)),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              label: Text(ice[i], maxLines: 1, style: VibinType.ui(13, color: vc.text, weight: FontWeight.w700)),
               backgroundColor: Colors.transparent,
               side: BorderSide(color: vc.line2, width: 2),
               shape: const StadiumBorder(),
@@ -647,7 +649,8 @@ class _OutlineDark extends StatelessWidget {
               borderRadius: BorderRadius.circular(VibinRadius.pill),
               border: Border.all(color: context.vc.onPastel, width: 2),
             ),
-            child: Text(label, style: VibinType.ui(16, color: context.vc.onPastel, weight: FontWeight.w800)),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: VibinType.ui(16, color: context.vc.onPastel, weight: FontWeight.w800)),
           ),
         ),
       );
@@ -757,8 +760,11 @@ class _ReportSheetState extends State<_ReportSheet> {
   Widget build(BuildContext context) {
     final vc = context.vc;
     return Padding(
-      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.of(context).viewInsets.bottom),
-      child: SafeArea(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      // Скролл: с клавиатурой лист выше экрана 375×667.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Пожаловаться', style: VibinType.display(20, color: vc.text)),
           const SizedBox(height: 12),
@@ -786,6 +792,7 @@ class _ReportSheetState extends State<_ReportSheet> {
           VibinButton('Отправить жалобу',
               onPressed: () => Navigator.pop(context, (_reason, _details.text.trim(), _block))),
         ]),
+        ),
       ),
     );
   }

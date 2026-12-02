@@ -166,7 +166,11 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
                     sliver: SliverList.list(children: [
                       _StepHeader(step: 2, onBack: () => ref.read(authProvider.notifier).logout()),
                       const SizedBox(height: 20),
-                      Text('Что тебе\nпо кайфу?', style: VibinType.display(32, color: vc.text)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text('Что тебе\nпо кайфу?', style: VibinType.display(32, color: vc.text)),
+                      ),
                       const SizedBox(height: 8),
                       HandNote('выбери хотя бы 1 — по ним найдём своих', size: 20, color: vc.muted, rotation: -2),
                       const SizedBox(height: 22),
@@ -359,7 +363,9 @@ class _LocationPermissionScreenState extends ConsumerState<LocationPermissionScr
                   children: [
                     const _StepHeader(step: 3),
                     const SizedBox(height: 12),
-                    const Center(child: ExcludeSemantics(child: _SonarDish(size: 230))),
+                    // 230 pt + борта не влезают в 375 pt с крупным шрифтом — ужимаем по ширине.
+                    const Center(
+                        child: FittedBox(fit: BoxFit.scaleDown, child: ExcludeSemantics(child: _SonarDish(size: 230)))),
                     const SizedBox(height: 8),
                     Text('Включим радар?',
                         textAlign: TextAlign.center, style: VibinType.display(28, color: vc.text)),
@@ -553,9 +559,11 @@ class _SonarDishState extends State<_SonarDish> with SingleTickerProviderStateMi
         Transform(
           alignment: Alignment.center,
           transform: _tilt(),
-          child: AnimatedBuilder(
-            animation: _c,
-            builder: (_, __) => CustomPaint(size: Size.square(s), painter: _DishPainter(_c.value)),
+          child: RepaintBoundary(
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, __) => CustomPaint(size: Size.square(s), painter: _DishPainter(_c.value)),
+            ),
           ),
         ),
         // «Ты» стоит вертикально над центром.
