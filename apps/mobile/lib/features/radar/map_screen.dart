@@ -1,17 +1,21 @@
+import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:maplibre_gl/maplibre_gl.dart';
 
 import '../../core/location/location_service.dart';
 import '../../core/theme/vibin_theme.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/street.dart';
+import '../../core/widgets/depth.dart';
+import 'map_style.dart';
 import 'radar_controller.dart';
 
-/// Карта: только СВОЯ точка и круг радиуса поиска.
+/// 3D-карта вокруг тебя: только СВОЯ точка и круг радиуса поиска.
 /// Других людей на карте нет — API не отдаёт их координаты (и это правильно).
+/// Камера всегда смотрит на тебя: можно вращать, наклонять и приближать, но не уезжать.
 class MapScreen extends ConsumerStatefulWidget {
   const MapScreen({super.key});
 
@@ -22,11 +26,44 @@ class MapScreen extends ConsumerStatefulWidget {
 class _MapScreenState extends ConsumerState<MapScreen> {
   LatLng? _me;
   String? _error;
+  MapLibreMapController? _map;
+  bool _styleReady = false;
+  int? _drawnRadius;
+
+  // Наклон телефона слегка поворачивает камеру (если не трогают пальцем).
+  CameraPosition? _base;
+  bool _touching = false;
+  DateTime _lastTouch = DateTime(0);
+  DateTime _lastGyro = DateTime(0);
+  bool _tiltOn = false;
+
+  static const _pitch = 55.0;
+  static const _bearing = -18.0;
 
   @override
   void initState() {
     super.initState();
     _locate();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final want = !MediaQuery.of(context).disableAnimations;
+    if (want && !_tiltOn) {
+      _tiltOn = true;
+      DeviceTilt.acquire();
+      DeviceTilt.value.addListener(_onTilt);
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_tiltOn) {
+      DeviceTilt.value.removeListener(_onTilt);
+      DeviceTilt.release();
+    }
+    super.dispose();
   }
 
   Future<void> _locate() async {
@@ -47,19 +84,84 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     }
   }
 
-  // Тонирование тайлов OSM под тему: тёмная — инверсия с приглушением, светлая — песочная сепия.
-  static const _darkMatrix = <double>[
-    -0.55, -0.35, -0.10, 0, 235, //
-    -0.30, -0.55, -0.10, 0, 232, //
-    -0.25, -0.30, -0.30, 0, 230, //
-    0, 0, 0, 1, 0,
-  ];
-  static const _sandMatrix = <double>[
-    0.42, 0.40, 0.12, 0, 22, //
-    0.36, 0.40, 0.11, 0, 16, //
-    0.29, 0.33, 0.10, 0, 4, //
-    0, 0, 0, 1, 0,
-  ];
+  static double _zoomFor(int radius) => radius >= 1000 ? 14.6 : (radius >= 300 ? 15.6 : 16.8);
+
+  static String _hex(Color c) => '#${(c.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
+
+  /// Круг радиуса как полигон — лежит на земле и правильно наклоняется вместе с картой.
+  static Map<String, dynamic> _circle(LatLng c, double meters) {
+    const n = 72;
+    final latR = meters / 111320.0;
+    final lngR = meters / (111320.0 * math.cos(c.latitude * math.pi / 180));
+    final ring = [
+      for (var i = 0; i <= n; i++)
+        [c.longitude + lngR * math.cos(2 * math.pi * i / n), c.latitude + latR * math.sin(2 * math.pi * i / n)],
+    ];
+    return {
+      'type': 'FeatureCollection',
+      'features': [
+        {
+          'type': 'Feature',
+          'properties': <String, dynamic>{},
+          'geometry': {
+            'type': 'Polygon',
+            'coordinates': [ring],
+          },
+        },
+      ],
+    };
+  }
+
+  Future<void> _drawRadius() async {
+    final map = _map, me = _me;
+    if (map == null || me == null || !_styleReady || !mounted) return;
+    final radius = ref.read(radarProvider).radiusMeters;
+    final dark = context.isDark;
+    final color = _hex(context.vc.signal);
+    final data = _circle(me, radius.toDouble());
+    if (_drawnRadius == null) {
+      await map.addGeoJsonSource('vibin-radius', data);
+      // Под зданиями: дома «встают» поверх зоны — видно объём.
+      await map.addFillLayer('vibin-radius', 'vibin-radius-fill',
+          FillLayerProperties(fillColor: color, fillOpacity: dark ? 0.16 : 0.2), belowLayerId: 'buildings-3d');
+      await map.addLineLayer('vibin-radius', 'vibin-radius-line',
+          LineLayerProperties(lineColor: color, lineWidth: 3, lineDasharray: [2, 1.5]), belowLayerId: 'buildings-3d');
+    } else if (_drawnRadius != radius) {
+      await map.setGeoJsonSource('vibin-radius', data);
+      map.animateCamera(CameraUpdate.zoomTo(_zoomFor(radius)));
+    }
+    _drawnRadius = radius;
+  }
+
+  void _onTilt() {
+    final map = _map, base = _base, me = _me;
+    if (map == null || base == null || me == null || _touching) return;
+    if (DateTime.now().difference(_lastTouch).inMilliseconds < 1500) return;
+    final now = DateTime.now();
+    if (now.difference(_lastGyro).inMilliseconds < 33) return; // ~30 Гц хватает для камеры
+    _lastGyro = now;
+    final t = DeviceTilt.value.value;
+    map.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
+      target: me,
+      zoom: base.zoom,
+      tilt: (base.tilt + t.dx * 0.8).clamp(0.0, 60.0),
+      bearing: base.bearing - t.dy * 1.5,
+    )));
+  }
+
+  void _onIdle() {
+    final map = _map, me = _me;
+    final pos = map?.cameraPosition;
+    if (map == null || me == null || pos == null) return;
+    final byUser = _touching || DateTime.now().difference(_lastTouch).inMilliseconds < 1500;
+    if (_base == null || byUser) {
+      final t = DeviceTilt.value.value;
+      _base = CameraPosition(target: me, zoom: pos.zoom, tilt: pos.tilt - t.dx * 0.8, bearing: pos.bearing + t.dy * 1.5);
+    }
+    // Щипок мог сдвинуть центр — возвращаем камеру к тебе.
+    final dLat = (pos.target.latitude - me.latitude).abs(), dLng = (pos.target.longitude - me.longitude).abs();
+    if (dLat > 0.00005 || dLng > 0.00005) map.animateCamera(CameraUpdate.newLatLng(me));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -67,49 +169,56 @@ class _MapScreenState extends ConsumerState<MapScreen> {
     final radar = ref.watch(radarProvider);
     final radius = radar.radiusMeters.toDouble();
     final count = radar.matchingUsersCount;
+    final dark = context.isDark;
+    // Радиус сменили на главной / переключили тему — перерисуем зону.
+    if (_styleReady && (_drawnRadius != radar.radiusMeters)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _drawRadius());
+    }
 
     return Scaffold(
+      backgroundColor: vc.bg,
       body: Stack(fit: StackFit.expand, children: [
         if (_me != null)
-          FlutterMap(
-            options: MapOptions(
-              initialCenter: _me!,
-              initialZoom: radius >= 1000 ? 14.0 : (radius >= 300 ? 15.5 : 17.0),
-              interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
+          Listener(
+            onPointerDown: (_) => _touching = true,
+            onPointerUp: (_) {
+              _touching = false;
+              _lastTouch = DateTime.now();
+            },
+            onPointerCancel: (_) {
+              _touching = false;
+              _lastTouch = DateTime.now();
+            },
+            child: MapLibreMap(
+              // Ключ по теме: при смене темы карта пересоздаётся со своим стилем.
+              key: ValueKey(dark),
+              styleString: vibinMapStyle(dark: dark),
+              initialCameraPosition: CameraPosition(
+                target: _me!,
+                zoom: _zoomFor(radar.radiusMeters),
+                tilt: _pitch,
+                bearing: _bearing,
+              ),
+              onMapCreated: (c) {
+                _map = c;
+                _styleReady = false;
+                _drawnRadius = null;
+                _base = null;
+              },
+              onStyleLoadedCallback: () {
+                _styleReady = true;
+                _drawRadius();
+              },
+              onCameraIdle: _onIdle,
+              trackCameraPosition: true,
+              compassEnabled: false,
+              scrollGesturesEnabled: false,
+              rotateGesturesEnabled: true,
+              tiltGesturesEnabled: true,
+              zoomGesturesEnabled: true,
+              minMaxZoomPreference: const MinMaxZoomPreference(13, 18.5),
+              attributionButtonPosition: AttributionButtonPosition.topRight,
             ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'uz.vibin.app',
-                tileBuilder: (context, tile, _) => ColorFiltered(
-                  colorFilter: ColorFilter.matrix(context.isDark ? _darkMatrix : _sandMatrix),
-                  child: tile,
-                ),
-              ),
-              CircleLayer(circles: [
-                CircleMarker(
-                  point: _me!,
-                  radius: radius,
-                  useRadiusInMeter: true,
-                  color: vc.signal.withValues(alpha: 0.12),
-                  borderColor: vc.signal,
-                  borderStrokeWidth: 2.5,
-                ),
-              ]),
-              MarkerLayer(markers: [
-                Marker(
-                  point: _me!,
-                  width: 180,
-                  height: 180,
-                  // Пульс живёт в своём виджете и слое: FlutterMap кадрами не пересобирается.
-                  child: RepaintBoundary(child: _MePin(color: vc.signal)),
-                ),
-              ]),
-              const RichAttributionWidget(
-                alignment: AttributionAlignment.bottomLeft,
-                attributions: [TextSourceAttribution('OpenStreetMap')],
-              ),
-            ],
           )
         else
           Center(
@@ -124,7 +233,11 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                     ]),
                   ),
           ),
-        const Positioned.fill(child: GrainOverlay()),
+        // Камера всегда нацелена на тебя, а цель камеры — центр экрана: пин просто по центру.
+        if (_me != null)
+          IgnorePointer(
+            child: Center(child: RepaintBoundary(child: _MePin(color: vc.signal))),
+          ),
         // StackFit.expand даёт жёсткие ограничения — прижимаем шапку к верху.
         SafeArea(
           child: Align(
@@ -194,6 +307,9 @@ class _MapScreenState extends ConsumerState<MapScreen> {
                               ? 'радиус ${radius >= 1000 ? '1 км' : '${radius.toInt()} м'} · точное место других не показываем'
                               : 'включи радар на главной',
                           style: VibinType.ui(12, color: vc.onPastel, weight: FontWeight.w700)),
+                      const SizedBox(height: VibinSpace.xxs),
+                      Text('карта © OpenStreetMap · OpenFreeMap',
+                          style: VibinType.ui(VibinScale.micro, color: vc.onPastel.withValues(alpha: 0.6))),
                     ]),
                   ),
                 ]),

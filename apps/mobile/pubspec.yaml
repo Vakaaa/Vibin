@@ -18,8 +18,9 @@ dependencies:
   socket_io_client: ^3.0.2
   uuid: ^4.5.1
   geolocator: ^13.0.2
-  flutter_map: ^7.0.2
-  latlong2: ^0.9.1
+  # Векторная 3D-карта (наклон, объёмные здания, свой стиль). Диапазон — чтобы pub подобрал
+  # версию под установленный Flutter (0.28 требует Flutter 3.44+, 0.20–0.27 — старше).
+  maplibre_gl: '>=0.20.0 <0.29.0'
   google_fonts: ^6.2.1
   flutter_animate: ^4.5.0
   sensors_plus: ^6.1.1
