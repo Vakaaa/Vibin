@@ -545,7 +545,7 @@ class _SonarDishState extends State<_SonarDish> with SingleTickerProviderStateMi
               height: s,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: HSLColor.fromColor(rimColor).withLightness((0.62 - i * 0.04).clamp(0, 1)).toColor(),
+                color: HSLColor.fromColor(rimColor).withLightness((0.62 - i * 0.04).clamp(0.0, 1.0)).toColor(),
               ),
             ),
           ),

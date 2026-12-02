@@ -296,7 +296,7 @@ class StickerIn extends StatelessWidget {
         curve: VibinMotion.spring,
       ),
       builder: (_, t, c) => Opacity(
-        opacity: t.clamp(0, 1),
+        opacity: t.clamp(0.0, 1.0),
         child: Transform.translate(
           offset: Offset(0, -14 * (1 - t)),
           child: Transform.rotate(

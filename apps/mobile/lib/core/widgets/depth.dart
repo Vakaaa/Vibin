@@ -251,7 +251,7 @@ class _ClayPainter extends CustomPainter {
     // Выдавливание: 6 слоёв всё темнее.
     final hsl = HSLColor.fromColor(color);
     for (var i = 6; i >= 1; i--) {
-      final dark = hsl.withLightness((hsl.lightness - 0.05 * i).clamp(0, 1)).toColor();
+      final dark = hsl.withLightness((hsl.lightness - 0.05 * i).clamp(0.0, 1.0)).toColor();
       canvas.drawPath(shape.shift(Offset(1.2 * i - ry * 10, 1.4 * i)), Paint()..color = dark);
     }
     // Лицевая сторона.
@@ -263,9 +263,9 @@ class _ClayPainter extends CustomPainter {
             center: const Alignment(-0.35, -0.45),
             radius: 0.95,
             colors: [
-              hsl.withLightness((hsl.lightness + 0.15).clamp(0, 1)).toColor(),
+              hsl.withLightness((hsl.lightness + 0.15).clamp(0.0, 1.0)).toColor(),
               color,
-              hsl.withLightness((hsl.lightness - 0.12).clamp(0, 1)).toColor(),
+              hsl.withLightness((hsl.lightness - 0.12).clamp(0.0, 1.0)).toColor(),
             ],
             stops: const [0, 0.5, 1],
           ).createShader(rect));
