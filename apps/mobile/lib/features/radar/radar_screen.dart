@@ -158,8 +158,11 @@ class _RadarScreenState extends ConsumerState<RadarScreen> {
       add('Нужна геопозиция', 'Без неё радар не может искать людей рядом.',
           action: 'Разрешить', onAction: ctl.retryLocation);
     }
-    if (s.active && s.location == LocationSyncState.inaccurate) {
-      add('Неточная геопозиция', 'Выйди на открытое место или включи Wi-Fi — так точнее.',
+    if (s.active && s.location == LocationSyncState.inaccurate && s.approximate) {
+      add('Включи точную геопозицию', 'Сейчас телефон отдаёт только примерное место — радар так никого не найдёт. Настройки → Vibin → Геопозиция → «Точная».',
+          action: 'Настройки', onAction: LocationService.openSettings);
+    } else if (s.active && s.location == LocationSyncState.inaccurate) {
+      add('Уточняем геопозицию', 'Пока ты невидим для других. Включи Wi-Fi и отойди к окну — обычно хватает полминуты.',
           action: 'Ещё раз', onAction: ctl.retryLocation);
     } else if (s.active && s.location == LocationSyncState.stale) {
       add('Нужна свежая позиция', 'Не удалось получить актуальную геопозицию.',

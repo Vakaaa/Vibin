@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,6 +18,7 @@ class RadarState {
   final int radiusMeters;
   final bool searched; // был ли успешный поиск (для «Никого рядом»)
   final LocationSyncState location;
+  final bool approximate; // iOS: «Точная геопозиция» выключена
   final GeoPermission? permission;
   final ApiError? error;
   final bool busy; // идёт включение/пауза/смена радиуса
@@ -30,6 +32,7 @@ class RadarState {
     this.radiusMeters = 100,
     this.searched = false,
     this.location = LocationSyncState.idle,
+    this.approximate = false,
     this.permission,
     this.error,
     this.busy = false,
@@ -60,6 +63,7 @@ class RadarState {
     int? radiusMeters,
     bool? searched,
     LocationSyncState? location,
+    bool? approximate,
     GeoPermission? permission,
     ApiError? error,
     bool clearError = false,
@@ -74,6 +78,7 @@ class RadarState {
         radiusMeters: radiusMeters ?? this.radiusMeters,
         searched: searched ?? this.searched,
         location: location ?? this.location,
+        approximate: approximate ?? this.approximate,
         permission: permission ?? this.permission,
         error: clearError ? null : (error ?? this.error),
         busy: busy ?? this.busy,
@@ -131,7 +136,12 @@ class RadarController extends Notifier<RadarState> {
   }
 
   Future<void> _startLoops(Availability a) async {
-    _sync ??= LocationSync(_api, onState: (s) {
+    _sync ??= LocationSync(_api, requiredAccuracy: () => math.min(100, state.radiusMeters / 2).toDouble(), onState: (s) {
+      if (s == LocationSyncState.inaccurate) {
+        LocationService.isApproximate().then((v) {
+          if (v != state.approximate) state = state.copyWith(approximate: v);
+        });
+      }
       state = state.copyWith(location: s);
       if (s == LocationSyncState.ok || s == LocationSyncState.inaccurate) refreshDiscovery();
     });
