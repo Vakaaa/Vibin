@@ -213,9 +213,14 @@ class _TiltCardState extends State<TiltCard> {
                   // (иначе справа оставалась пустая полоса — см. плитку «Совпадение»).
                   child: Stack(fit: StackFit.passthrough, children: [
                     TiltValue(rx: v.dx, ry: v.dy, child: child!),
+                    // Блик только под пальцем (как в дизайне): в покое карточка матовая.
                     if (widget.glare)
                       Positioned.fill(
                         child: IgnorePointer(
+                          child: AnimatedOpacity(
+                          opacity: _pressed ? 1 : 0,
+                          duration: Duration(milliseconds: _pressed ? 120 : 320),
+                          curve: VibinMotion.easeOut,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
                               gradient: RadialGradient(
@@ -224,6 +229,7 @@ class _TiltCardState extends State<TiltCard> {
                                 colors: [Colors.white.withValues(alpha: 0.28), Colors.white.withValues(alpha: 0)],
                               ),
                             ),
+                          ),
                           ),
                         ),
                       ),
