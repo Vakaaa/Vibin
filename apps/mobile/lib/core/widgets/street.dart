@@ -66,30 +66,31 @@ class Newsprint extends StatelessWidget {
       );
 }
 
-/// Зерно поверх экрана: сдвигается рывками 12 к/с. Не перехватывает касания.
+/// Зерно поверх экрана: тайл текстуры сдвигается рывками 12 к/с.
+/// Сдвигаем выравнивание тайла, а не сам слой — по краям не остаётся пустых полос
+/// (раньше они мерцали). Отдельный RepaintBoundary, чтобы не перерисовывать экран.
 class GrainOverlay extends StatelessWidget {
   final double opacity;
-  const GrainOverlay({super.key, this.opacity = 0.35});
+  const GrainOverlay({super.key, this.opacity = 0.16});
 
-  static const _offsets = [Offset.zero, Offset(-23, 15), Offset(19, -18), Offset(-11, -7)];
+  static const _align = [Alignment(-1, -1), Alignment(0.37, -0.81), Alignment(-0.58, 0.44), Alignment(0.82, 0.13)];
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-        child: PaperTicker(
-          frames: 4,
-          builder: (_, f) => Opacity(
-            opacity: opacity,
-            child: Transform.translate(
-              offset: _offsets[f],
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage('assets/textures/grain.png'),
-                    repeat: ImageRepeat.repeat,
-                  ),
+        child: RepaintBoundary(
+          child: PaperTicker(
+            frames: 4,
+            builder: (_, f) => DecoratedBox(
+              decoration: BoxDecoration(
+                image: DecorationImage(
+                  image: const AssetImage('assets/textures/grain.png'),
+                  repeat: ImageRepeat.repeat,
+                  alignment: _align[f],
+                  opacity: opacity,
+                  filterQuality: FilterQuality.none,
                 ),
-                child: SizedBox.expand(),
               ),
+              child: const SizedBox.expand(),
             ),
           ),
         ),

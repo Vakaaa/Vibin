@@ -315,6 +315,9 @@ class VibinTabBar extends StatelessWidget {
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Container(
+        // Фиксированная высота: bottomNavigationBar даёт свободную высоту,
+        // и без неё Center внутри растягивал таббар на весь экран.
+        height: 68,
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: vc.navBg,
