@@ -6,7 +6,7 @@ Android push: [пошаговая настройка Firebase и проверк�
 
 ## Требования и первая проверка
 
-Для подключения Firebase обновлены требования `pubspec.yaml`: Flutter ≥ 3.44.0 и Dart ≥ 3.12.0 < 4.0.0. Это ограничения манифеста, а не подтверждённая матрица сборок. Для Android нужны SDK/эмулятор и JDK 17; `minSdk = 24`. Для iOS нужны macOS, Xcode и CocoaPods; Podfile и Xcode project настроены на iOS 15.0.
+Для подключения Firebase обновлены требования `pubspec.yaml`: Flutter ≥ 3.44.0 и Dart ≥ 3.12.0 < 4.0.0. Это ограничения манифеста, а не подтверждённая матрица сборок. Для Android нужны SDK/эмулятор и JDK 17; `minSdk = 24`. Для iOS нужны macOS, Xcode и CocoaPods; Podfile и Xcode project настроены на iOS 15.5 (требование MapLibre 0.28).
 
 `pubspec.lock` создан локально: `maplibre_gl` 0.28.1, `firebase_core` 5.2.0, `firebase_messaging` 17.1.0. Файл нужно сохранять вместе с приложением для воспроизводимых зависимостей. Старый `ios/Podfile.lock` содержит MapLibre plugin 0.27.0 и нативный MapLibre 6.28.0; перед iOS-сборкой понадобится согласовать Pods и deployment target с новыми зависимостями. iOS в этой задаче не проверялся.
 
