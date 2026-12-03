@@ -7,10 +7,15 @@ import 'api/api_client.dart';
 import 'auth/session_store.dart';
 import 'models/models.dart';
 import 'realtime/realtime_client.dart';
+import 'push/push_controller.dart';
+import 'push/push_gateway.dart';
 
 final sessionStoreProvider = Provider<SessionStore>((_) => SessionStore());
 
 final apiProvider = Provider<ApiClient>((ref) => ApiClient(ref.watch(sessionStoreProvider)));
+
+final pushProvider = ChangeNotifierProvider<PushController>((ref) =>
+    PushController(ref.watch(apiProvider), FirebasePushGateway()));
 
 final realtimeProvider = Provider<RealtimeClient>((ref) {
   final rt = RealtimeClient();
@@ -64,11 +69,13 @@ class AuthController extends Notifier<AuthState> {
 
   void _signedIn(Session s, bool profileComplete) {
     ref.read(realtimeProvider).connect(s.accessToken);
+    unawaited(ref.read(pushProvider).attach(s.userId));
     state = AuthState(profileComplete ? AuthStage.signedIn : AuthStage.needsProfile, s);
   }
 
   void _signedOut() {
     ref.read(realtimeProvider).disconnect();
+    unawaited(ref.read(pushProvider).beforeLogout());
     state = const AuthState(AuthStage.signedOut);
   }
 
@@ -87,6 +94,7 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    await ref.read(pushProvider).beforeLogout();
     try {
       await _api.logout();
     } catch (_) {}
@@ -95,6 +103,7 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> deleteAccount(String password) async {
     await _api.deleteAccount(password);
+    await ref.read(pushProvider).beforeLogout();
     _signedOut();
   }
 }

@@ -48,4 +48,10 @@ class SessionStore {
     }
     return id;
   }
+
+  /// A new binding after logout prevents an offline old session owning this ID.
+  static Future<void> rotateInstallationId() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_installKey, const Uuid().v4());
+  }
 }

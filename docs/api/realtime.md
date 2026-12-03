@@ -1,6 +1,6 @@
-# Socket.IO — контракт этапов 5–7
+# Socket.IO — действующий контракт
 
-API 0.8.0. Контракт событий не изменён на этапе 8. Сервер `socket.io@4.8.4`, проверенный JS-клиент `socket.io-client@4.8.4`. Протокол Socket.IO 4.x / Engine.IO 4; обычный WebSocket-клиент не совместим. Конкретная Dart-библиотека и мобильная сборка пока не проверялись.
+API 0.8.0. Контракт событий не изменён на этапе 8. Сервер `socket.io@4.8.4`, проверенный JS-клиент `socket.io-client@4.8.4`. Протокол Socket.IO 4.x / Engine.IO 4; обычный WebSocket-клиент не совместим. В Flutter используется `socket_io_client: ^3.0.2`, реализация — [realtime_client.dart](../../apps/mobile/lib/core/realtime/realtime_client.dart). Клиент выбирает WebSocket и дедуплицирует события по `eventId`. Отдельный воспроизводимый прогон Dart-клиента на Android/iOS пока не зафиксирован; серверные JS-проверки его не заменяют.
 
 Подключение к origin API, namespace `/realtime`, транспортный path `/socket.io`. Префикс `/api/v1` здесь не используется. WebSocket и HTTP polling проверены. Для браузера Origin должен входить в CORS_ORIGINS; native-клиент без Origin допускается, но всегда требует токен.
 

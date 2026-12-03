@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "297342149180",
+    "project_id": "vibin-b0db5",
+    "storage_bucket": "vibin-b0db5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:297342149180:android:10bfe35a4fd658ba4f1939",
+        "android_client_info": {
+          "package_name": "uz.vibin.vibin"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDeIl4xE3noGrOYcVW7RtJ8l1V9azSg-6M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
