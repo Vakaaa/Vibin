@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'core/providers.dart';
+import 'core/push/push_listener.dart';
 import 'core/theme/vibin_theme.dart';
 import 'core/widgets/common.dart';
 import 'core/widgets/street.dart';
@@ -247,6 +248,7 @@ class VibinApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) => MaterialApp.router(
         title: 'Vibin',
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: pushMessengerKey,
         theme: buildVibinTheme(Brightness.light),
         darkTheme: buildVibinTheme(Brightness.dark),
         themeMode: ref.watch(themeModeProvider),
@@ -260,7 +262,10 @@ class VibinApp extends ConsumerWidget {
           VibinType.adaptTo(mq.size);
           return MediaQuery(
             data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.2)),
-            child: child ?? const SizedBox.shrink(),
+            child: PushListener(
+              onNavigate: (route) => ref.read(routerProvider).go(route),
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
       );

@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/api/api_error.dart';
 import '../../core/models/models.dart';
 import '../../core/providers.dart';
+import '../../core/push/push_setting.dart';
 import '../../core/theme/vibin_theme.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/depth.dart';
@@ -278,6 +279,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 const SizedBox(height: VibinSpace.xl),
                 _themeSwitch(),
                 const SizedBox(height: VibinSpace.m),
+                const PushSetting(),
                 _row(Icons.block_rounded, 'Заблокированные', () => context.push('/profile/blocked')),
                 _row(Icons.logout_rounded, 'Выйти', _logout),
                 _row(Icons.delete_outline_rounded, 'Удалить аккаунт', _deleteAccount, danger: true),

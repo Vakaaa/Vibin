@@ -5,6 +5,11 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Keep builds without Firebase configuration usable for local development.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "uz.vibin.vibin"
     compileSdk = flutter.compileSdkVersion

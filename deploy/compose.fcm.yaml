@@ -1,0 +1,15 @@
+# Opt-in overlay. Enable persistently in deploy/.env (see FIREBASE.md).
+# Only API receives the key; migrations keep push disabled.
+services:
+  api:
+    environment:
+      PUSH_PROVIDER: fcm
+      FCM_SERVICE_ACCOUNT_FILE: /run/secrets/firebase-service-account.json
+      NOTIFICATION_WORKER_ENABLED: "true"
+    secrets:
+      - source: firebase-service-account
+        target: firebase-service-account.json
+
+secrets:
+  firebase-service-account:
+    file: ${FCM_SERVICE_ACCOUNT_HOST_FILE:?Set the absolute server path to the Firebase service-account JSON}

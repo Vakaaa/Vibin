@@ -5,7 +5,7 @@
 Внутри: PostgreSQL + PostGIS, миграции, API (`NODE_ENV=development`, Swagger и push выключены), Mailpit для кодов подтверждения.
 Почему не production: там backend требует TLS от SMTP, а Mailpit работает без него — коды не отправлялись бы.
 
-Это **тестовый стенд**: почта не уходит наружу (коды смотрим в Mailpit), push выключен, бэкапы — вручную.
+Это **тестовый стенд**: почта не уходит наружу (коды смотрим в Mailpit), push по умолчанию выключен, бэкапы — вручную. Для отправки Android push подготовлена [инструкция Firebase](FIREBASE.md) и отдельная конфигурация `compose.fcm.yaml`.
 
 ## 1. Узнать сеть и Caddyfile существующего Caddy
 
@@ -20,7 +20,7 @@ docker inspect $CADDY --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}
 ## 2. Код и настройки
 
 ```bash
-git clone -b deploy/staging https://github.com/Vakaaa/Vibin.git /opt/vibin   # после мёржа: без -b
+git clone -b main https://github.com/Vakaaa/Vibin.git /opt/vibin
 cd /opt/vibin/deploy
 cp .env.example .env
 IPD=$(curl -4 -s https://ifconfig.me | tr . -)
@@ -56,9 +56,23 @@ curl https://vibin.$IPD.sslip.io/health/ready
 
 ## 4. Обновление
 
+PR #2 включён в `main` коммитом `0f52cdb`. Слияние PR само по себе не обновляет работающий сервер. Скрипт `update.sh` выполняет `git pull --ff-only` текущей ветки, а не переключает её на `main`.
+
+Если сервер ранее клонирован из `deploy/staging`, сначала проверьте `git -C /opt/vibin status --short`. При локальных изменениях сохраните и разберите их до переключения; не используйте принудительный сброс. Для чистого дерева один раз выполните:
+
+```bash
+git -C /opt/vibin fetch origin
+git -C /opt/vibin switch main
+git -C /opt/vibin pull --ff-only origin main
+```
+
+Если локальной ветки `main` нет и Git не создал её автоматически, используйте `git -C /opt/vibin switch --track origin/main`. После переключения:
+
 ```bash
 /opt/vibin/deploy/update.sh
 ```
+
+После пересборки контейнеру может требоваться время до готовности. Если завершающий curl сообщает ошибку, проверьте `docker compose ps` и логи API/мигратора, затем повторите проверку `/health/ready`.
 
 ## Полностью удалить стенд
 
@@ -72,4 +86,4 @@ cd / && rm -rf /opt/vibin
 ## Ограничения стенда
 
 - За прокси backend видит у всех один IP: лимит входа/регистрации **60 запросов / 15 минут общий** на всех тестировщиков, пока backend не включит `trust proxy` (см. `apps/mobile/BACKEND_REQUESTS.md`, п. 11).
-- Push выключен: события приходят через Socket.IO, пока приложение открыто.
+- Без включения [FCM-конфигурации](FIREBASE.md) push выключен: события приходят через Socket.IO, пока приложение открыто.
